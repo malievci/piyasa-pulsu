@@ -26,10 +26,10 @@
   const DEFAULT_SELECTED = 'XU100.IS';
 
   const RANGES = {
-    yahoo: [['1A', 30], ['3A', 91], ['6A', 182], ['YB', 'ytd'], ['1Y', 366]],
+    yahoo: [['1A', 30], ['3A', 91], ['6A', 182], ['YB', 'ytd'], ['1Y', 366], ['2Y', 731]],
     crypto: [['1G', '15m', 96], ['7G', '1h', 168], ['1A', '4h', 180], ['3A', '1d', 90], ['1Y', '1d', 365]],
   };
-  const RANGE_LABEL = { '1G': '1 gün', '7G': '7 gün', '1A': '1 ay', '3A': '3 ay', '6A': '6 ay', 'YB': 'yıl başından beri', '1Y': '1 yıl' };
+  const RANGE_LABEL = { '1G': '1 gün', '7G': '7 gün', '1A': '1 ay', '3A': '3 ay', '6A': '6 ay', 'YB': 'yıl başından beri', '1Y': '1 yıl', '2Y': '2 yıl' };
 
   const state = {
     items: new Map(),
@@ -409,6 +409,7 @@
       const r = RANGES.yahoo.find((x) => x[0] === range);
       const from = r[1] === 'ytd' ? new Date(new Date().getFullYear(), 0, 1).getTime() : Date.now() - r[1] * 864e5;
       const pts = it.hist.filter((p) => p[0] >= from);
+      if (r[0] === '2Y') return it.hist;
       return pts.length >= 2 ? pts : it.hist.slice(-Math.max(2, pts.length + 1));
     }
     const r = RANGES.crypto.find((x) => x[0] === range);

@@ -7,7 +7,7 @@
   <meta name="description" content="BIST, döviz, altın, emtia, ABD hisseleri ve kripto paralar için gerçek piyasa verileri ve grafikler.">
   <meta name="theme-color" content="#0c0e12">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 20h5l3-9 5 14 3-8h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/style.css?v=4">
   <script>
     (function () {
       try { var t = localStorage.getItem('pp-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
@@ -112,16 +112,21 @@
       <div class="bot-grid">
         <form class="bot-form" id="botForm" novalidate>
           <label class="field"><span>Varlık</span><select id="botAsset"></select></label>
-          <label class="field"><span>Strateji</span><select id="botStrategy"></select></label>
+          <label class="field" id="botStrategyField"><span>Strateji</span><select id="botStrategy"></select></label>
           <p class="hint" id="botStratDesc"></p>
           <div class="field">
             <span>Mod</span>
             <div class="seg" role="radiogroup" aria-label="Mod">
               <label><input type="radio" name="botMode" value="live" checked><span>Canlı</span></label>
-              <label><input type="radio" name="botMode" value="replay"><span>Hızlı geri test</span></label>
+              <label><input type="radio" name="botMode" value="replay"><span>Geri test</span></label>
+              <label><input type="radio" name="botMode" value="learn"><span>Öğrenen (1 yıl)</span></label>
             </div>
           </div>
           <p class="hint" id="botModeHint"></p>
+          <label class="check" id="botPretrainField" hidden>
+            <input type="checkbox" id="botPretrain" checked>
+            <span>Ön eğitim: işleme başlamadan önceki yılın verisiyle (yine geleceği görmeden) öğrensin</span>
+          </label>
           <label class="field" id="botIntervalField"><span>Mum periyodu (analiz sıklığı)</span>
             <select id="botInterval">
               <option value="1m" selected>1 dakika</option>
@@ -136,6 +141,7 @@
               <option value="10" selected>Normal (10 mum/sn)</option>
               <option value="40">Hızlı (40 mum/sn)</option>
               <option value="200">Çok hızlı (200 mum/sn)</option>
+              <option value="0">Anında sonuç</option>
             </select>
           </label>
           <label class="field"><span>Başlangıç sermayesi <em id="botCurLabel"></em></span>
@@ -167,6 +173,7 @@
           </div>
           <div id="botDash" hidden>
             <div class="bot-status" id="botStatus" role="status" aria-live="polite"></div>
+            <div class="bot-summary" id="botSummary" hidden></div>
             <div class="kpis" id="botKpis"></div>
             <div id="botAnalysis"></div>
             <div class="bchart-head"><h4>Fiyat ve botun işlemleri</h4>
@@ -175,6 +182,17 @@
             <div class="bchart-head"><h4>Portföy değeri</h4>
               <span class="legend"><i class="key s-bot"></i> Bot <i class="key s-bh"></i> Al ve tut <i class="key base-key"></i> Başlangıç</span></div>
             <div class="bchart small" id="botEqChart"></div>
+            <div id="botLearn" hidden>
+              <div class="bchart-head"><h4>Botun öğrendikleri: uzmanlara güveni</h4><span class="muted small" id="botMlAcc"></span></div>
+              <div class="table-wrap">
+                <table class="xtable">
+                  <thead><tr><th>Uzman</th><th>Bugünkü görüşü</th><th>Botun güveni (ağırlık)</th><th class="num">Tek başına uygulansaydı</th></tr></thead>
+                  <tbody id="botExperts"></tbody>
+                </table>
+              </div>
+              <div class="bchart-head"><h4>Güvenin zaman içindeki dağılımı</h4><span class="legend" id="botWLegend"></span></div>
+              <div class="bchart small" id="botWChart"></div>
+            </div>
             <h4>İşlem geçmişi</h4>
             <div class="table-wrap">
               <table class="ttable">
@@ -193,7 +211,7 @@
     <p class="muted">Bu sayfadaki bilgiler yatırım tavsiyesi değildir.</p>
   </footer>
 
-  <script src="assets/app.js" defer></script>
-  <script src="assets/bot.js" defer></script>
+  <script src="assets/app.js?v=4" defer></script>
+  <script src="assets/bot.js?v=4" defer></script>
 </body>
 </html>

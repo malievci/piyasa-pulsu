@@ -33,6 +33,15 @@ Hiçbir API anahtarı gerekmez.
 | **Canlı** | Kripto paralar | Binance canlı mum akışına bağlanır. Her mum kapanışında (1 dk, 5 dk, 15 dk ya da 1 saat) analiz yapar ve karar verir; her fiyat hareketinde portföyü yeniden değerler. Siz durdurana kadar çalışır; sayfa yenilenirse kaldığı yerden devam eder (durum tarayıcının `localStorage` alanında saklanır). |
 | **Hızlı geri test** | Tüm varlıklar | Geçmiş veriyi (hisse, döviz ve emtiada son 1 yılın günlük kapanışları; kriptoda son ~41 günün saatlik mumları) hızlandırılmış oynatır. İstediğiniz an durdurabilirsiniz. |
 
+### Öğrenen bot (1 yıl önceden bugüne)
+
+Bot 1 yıl önceki güne gider ve bugüne kadar gün gün ilerler. **Hiçbir gün geleceği görmez:** t günündeki karar yalnızca o güne kadarki kapanışlara dayanır.
+
+- Altı "uzmanı" dinler: 5 kural tabanlı strateji ve çevrimiçi öğrenen bir lojistik regresyon modeli (ML). Model 8 özellik kullanır: 1, 5 ve 20 günlük getiri, RSI, MACD histogramı, SMA oranı, Bollinger %B ve volatilite. Her gün bir önceki günkü tahmininin sonucunu görerek kendini günceller.
+- Her uzmanın gerçekleşen getirisini üstel unutmalı bir skorla izler (yakın geçmiş daha ağır basar). Güven ağırlıklarını bu skorların softmax'ıyla günceller, ağırlıklı oy %55'i geçince alır, %45'in altına inince satar.
+- **Ön eğitim** (varsayılan açık): İşleme başlamadan önceki yılın verisiyle, yine geleceği görmeden öğrenir. Bu yüzden veri betiği 2 yıllık geçmiş çeker.
+- Sonunda "1 yıl önce başlasaydı bugün ne kadar olurdu" sonucunu verir. Bunu al ve tut, her stratejinin tek başına sonucu, maksimum geri çekilme ve modelin yön tahmini isabetiyle karşılaştırır.
+
 Stratejiler: hareketli ortalama kesişimi (9/21), RSI (14), MACD (12/26/9), Bollinger bantları (20, 2σ) ve bu dört göstergenin oylamasıyla karma skor. Komisyon, zarar durdur ve kâr al ayarlanabilir. Bot yalnızca alım yönlü işlem yapar (açığa satış yok) ve her alımda nakdin tamamını kullanır.
 
 Bot gerçek emir göndermez; tamamen sanal parayla oynanan bir simülasyondur ve yalnızca sayfa açıkken çalışır.

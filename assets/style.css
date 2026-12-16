@@ -310,11 +310,11 @@ button, input, select { font: inherit; color: inherit; }
 .field-row .field > span { font-size: 11.5px; white-space: nowrap; }
 .hint { margin: -2px 0 0; font-size: 12px; color: var(--text-3); line-height: 1.45; }
 .hint:empty { display: none; }
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
 .seg label { position: relative; }
 .seg input, .field .seg input, .field .seg input:disabled { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 .seg input:disabled { cursor: not-allowed; }
-.seg span { display: block; text-align: center; padding: 6px 8px; border-radius: 7px; font-weight: 600; font-size: 13px; color: var(--text-2); }
+.seg span { display: block; text-align: center; padding: 6px 4px; white-space: nowrap; border-radius: 7px; font-weight: 600; font-size: 13px; color: var(--text-2); }
 .seg input:checked + span { background: var(--accent); color: #fff; }
 .seg input:disabled + span { opacity: .45; }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -390,7 +390,7 @@ button, input, select { font: inherit; color: inherit; }
 .ttable th { text-align: left; font-size: 12px; color: var(--text-3); font-weight: 550; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .ttable td { padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: top; }
 .ttable td.reason { white-space: normal; color: var(--text-2); min-width: 220px; }
-.ttable .side { font-weight: 700; }
+.ttable .tside { font-weight: 700; }
 .ttable tbody { display: block; max-height: 340px; overflow-y: auto; }
 .ttable thead, .ttable tbody tr { display: table; width: 100%; table-layout: fixed; }
 .ttable th:nth-child(1), .ttable td:nth-child(1) { width: 150px; }
@@ -410,4 +410,49 @@ button, input, select { font: inherit; color: inherit; }
   .nav-bot { display: none; }
   .bot { padding: 14px; }
   .ttable { min-width: 760px; }
+}
+
+/* ---------- Öğrenen bot ---------- */
+/* Uzman renkleri: doğrulanmış kategorik palet, sabit sırada (açık / koyu ayrı adımlar) */
+:root {
+  --c1: #257de0; --c2: #f47230; --c3: #00b894; --c4: #f2a600; --c5: #ee7fac; --c6: #008a17;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05; --c5: #e24d8b; --c6: #0aac23;
+  }
+}
+:root[data-theme="dark"] {
+  --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05; --c5: #e24d8b; --c6: #0aac23;
+}
+.c1 { --c: var(--c1); } .c2 { --c: var(--c2); } .c3 { --c: var(--c3); }
+.c4 { --c: var(--c4); } .c5 { --c: var(--c5); } .c6 { --c: var(--c6); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+.check input { margin-top: 2px; accent-color: var(--accent); }
+.muted.small { font-size: 12px; }
+
+.bot-summary { border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; background: var(--accent-bg); }
+.sum-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.sum-main strong { font-size: 28px; letter-spacing: -.02em; }
+.sum-main > span:last-child { font-weight: 700; }
+.sum-list { margin: 10px 0 0; padding-left: 18px; columns: 2; column-gap: 28px; font-size: 13px; }
+.sum-list li { margin: 3px 0; break-inside: avoid; }
+.bot-summary p { margin: 8px 0 0; font-size: 12px; }
+
+.xtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.xtable th { text-align: left; font-size: 12px; color: var(--text-3); font-weight: 550; padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.xtable td { padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.xtable td:nth-child(3) { width: 40%; min-width: 160px; }
+.ex-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.wbar { display: flex; align-items: center; gap: 8px; }
+.wbar span { display: block; height: 8px; border-radius: 4px; background: var(--c); transition: width .25s; }
+.wbar b { font-size: 12.5px; min-width: 36px; }
+.bchart .area { fill: var(--c); stroke: var(--surface); stroke-width: 1; }
+.legend .lg { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; }
+.tip-row .sw { width: 9px; height: 9px; }
+.bchart .chart-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); font-size: 13px; text-align: center; }
+@media (max-width: 620px) {
+  .sum-list { columns: 1; }
+  .xtable { min-width: 560px; }
 }

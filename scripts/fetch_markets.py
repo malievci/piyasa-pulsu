@@ -2,7 +2,7 @@
 """
 Piyasa Pulsu — veri toplayıcı.
 
-Yahoo Finance'in herkese açık grafik uç noktasından günlük kapanış verilerini
+Yahoo Finance'in herkese açık grafik uç noktasından 2 yıllık günlük kapanış verilerini
 çeker ve sitenin okuduğu data/markets.json dosyasını üretir. Yalnızca Python
 standart kütüphanesini kullanır; ek paket gerekmez.
 
@@ -119,7 +119,7 @@ def fetch_chart(symbol: str) -> dict | None:
     for host in ("query1", "query2"):
         url = (
             f"https://{host}.finance.yahoo.com/v8/finance/chart/{q}"
-            "?range=1y&interval=1d&includePrePost=false"
+            "?range=2y&interval=1d&includePrePost=false"
         )
         for attempt in range(3):
             try:
