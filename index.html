@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Piyasa Pulsu: Borsa, Döviz, Altın ve Kripto</title>
+  <meta name="description" content="BIST, döviz, altın, emtia, ABD hisseleri ve kripto paralar için gerçek piyasa verileri ve grafikler.">
+  <meta name="theme-color" content="#0c0e12">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 20h5l3-9 5 14 3-8h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/style.css">
+  <script>
+    (function () {
+      try { var t = localStorage.getItem('pp-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip" href="#markets">İçeriğe geç</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M5 20h5l3-9 5 14 3-8h6"/></svg>
+      <span>Piyasa<b>Pulsu</b></span>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite">
+      <span class="dot"></span><span class="status-text">Yükleniyor…</span>
+    </div>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Açık/koyu tema" title="Tema">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+    </button>
+  </header>
+
+  <div class="tape" aria-label="Fiyat şeridi">
+    <div class="tape-track" id="tape"></div>
+  </div>
+
+  <main class="wrap">
+    <section class="hero" id="hero" aria-label="Öne çıkanlar"></section>
+
+    <div class="layout">
+      <section class="card markets" id="markets" aria-label="Piyasalar">
+        <div class="card-head">
+          <div class="tabs" role="tablist" id="tabs"></div>
+          <label class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" id="search" placeholder="Ara: THYAO, altın, BTC…" autocomplete="off" aria-label="Varlık ara">
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table class="mtable">
+            <thead>
+              <tr>
+                <th scope="col" data-sort="name">Varlık</th>
+                <th scope="col" data-sort="price" class="num">Fiyat</th>
+                <th scope="col" data-sort="chgPct" class="num">Değişim</th>
+                <th scope="col" class="spark-col" id="sparkHead">Son 1 ay</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+        <p class="table-note" id="tableNote"></p>
+      </section>
+
+      <aside class="side">
+        <section class="card detail" id="detail" aria-label="Varlık detayı">
+          <div class="detail-head">
+            <div class="detail-title">
+              <h2 id="dName">—</h2>
+              <div class="sub" id="dSub"></div>
+            </div>
+            <div class="detail-price">
+              <div class="big" id="dPrice">—</div>
+              <div id="dChg"></div>
+            </div>
+          </div>
+          <div class="ranges" id="ranges" role="group" aria-label="Zaman aralığı"></div>
+          <div class="chart" id="chart" tabindex="0" aria-label="Fiyat grafiği; ok tuşlarıyla gezinin"></div>
+          <dl class="stats" id="dStats"></dl>
+        </section>
+
+        <section class="card movers" aria-label="Günün hareketlileri">
+          <h3>Günün hareketlileri <span class="muted">hisseler ve kripto</span></h3>
+          <div class="movers-grid">
+            <div><h4 class="up">Yükselenler</h4><ol id="gainers"></ol></div>
+            <div><h4 class="down">Düşenler</h4><ol id="losers"></ol></div>
+          </div>
+        </section>
+
+        <section class="card converter" aria-label="Döviz çevirici">
+          <h3>Döviz çevirici</h3>
+          <div class="cv-row">
+            <input id="cvAmount" type="number" inputmode="decimal" value="100" min="0" step="any" aria-label="Tutar">
+            <select id="cvFrom" aria-label="Kaynak para birimi"></select>
+          </div>
+          <button class="swap" id="cvSwap" type="button" aria-label="Para birimlerini değiştir">⇅</button>
+          <div class="cv-row">
+            <output id="cvOut" class="cv-out">—</output>
+            <select id="cvTo" aria-label="Hedef para birimi"></select>
+          </div>
+          <p class="cv-note" id="cvNote">Kurlar yükleniyor…</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <p><strong>Kaynaklar:</strong> Hisse, endeks, döviz ve emtia verileri <a href="https://finance.yahoo.com" rel="noopener">Yahoo Finance</a>'ten GitHub Actions ile düzenli aralıklarla alınır ve gecikmeli olabilir. Kripto fiyatları <a href="https://www.binance.com" rel="noopener">Binance</a> herkese açık verisinden canlı akar. Çevirici <a href="https://frankfurter.dev" rel="noopener">Frankfurter</a> üzerinden Avrupa Merkez Bankası referans kurlarını kullanır. Gram altın ve gram gümüş fiyatları ons fiyatı × USD/TRY ÷ 31,1035 formülüyle hesaplanır.</p>
+    <p class="muted">Bu sayfadaki bilgiler yatırım tavsiyesi değildir.</p>
+  </footer>
+
+  <script src="assets/app.js" defer></script>
+</body>
+</html>

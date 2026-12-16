@@ -1,0 +1,74 @@
+# Piyasa Pulsu
+
+BIST, döviz, altın, emtia, ABD hisseleri ve kripto paralar için gerçek piyasa verilerini gösteren statik bir web sitesi. Sunucu gerektirmez; doğrudan **GitHub Pages** üzerinde çalışır.
+
+## Özellikler
+
+- **Öne çıkanlar:** BIST 100, Dolar/TL, Euro/TL, gram altın, Brent ve Bitcoin kartları
+- **Kayan fiyat şeridi** ve **sekmeli piyasa tablosu** (endeksler, döviz, emtia, BIST, ABD, kripto); sıralama, tüm piyasalarda arama ve mini grafikler
+- **Etkileşimli grafik:** 1A, 3A, 6A, YB ve 1Y aralıkları (kriptoda 1G ile 1Y arası); artı imleçli ipucu ve klavyeyle gezinme
+- **Canlı kripto:** Binance WebSocket akışıyla anlık fiyatlar
+- **Günün hareketlileri:** en çok yükselen ve düşen hisse ve kriptolar
+- **Döviz çevirici:** ECB referans kurlarıyla
+- Açık/koyu tema, mobil uyumlu tasarım, adres çubuğunda paylaşılabilir varlık bağlantısı (ör. `#THYAO.IS`)
+
+## Veri mimarisi
+
+GitHub Pages yalnızca statik dosya sunar. Hisse ve BIST verisi sağlayan servisler tarayıcıdan doğrudan çağrılmaya izin vermediği için (CORS) veri iki katmanda toplanır:
+
+| Veri | Kaynak | Nasıl alınır | Tazelik |
+|---|---|---|---|
+| Endeks, döviz, emtia, BIST ve ABD hisseleri | Yahoo Finance | GitHub Actions `scripts/fetch_markets.py` betiğini çalıştırıp `data/markets.json` dosyasını üretir | Hafta içi 15 dakikada bir (kaynakta ayrıca gecikme olabilir) |
+| Gram altın ve gram gümüş | Hesaplanan | ons × USD/TRY ÷ 31,1035 | Yukarıdakiyle aynı |
+| Kripto | Binance herkese açık verisi | Tarayıcıdan REST ve WebSocket ile | Canlı |
+| Çevirici kurları | Frankfurter (ECB) | Tarayıcıdan | Günlük |
+
+Hiçbir API anahtarı gerekmez.
+
+## Yayınlama (GitHub Pages)
+
+1. GitHub'da yeni bir depo açın ve bu klasörün içeriğini `main` dalına gönderin:
+   ```bash
+   git init -b main
+   git add .
+   git commit -m "Piyasa Pulsu"
+   git remote add origin https://github.com/<kullanici>/<depo>.git
+   git push -u origin main
+   ```
+2. Depoda **Settings → Pages → Build and deployment → Source** ayarını **GitHub Actions** yapın.
+3. **Actions** sekmesinde "Veriyi güncelle ve yayınla" iş akışının çalıştığını görün. İlk çalıştırmayı **Run workflow** ile elle de başlatabilirsiniz.
+4. Site `https://<kullanici>.github.io/<depo>/` adresinde yayına girer.
+
+İş akışı her `main` gönderiminde ve zamanlanmış aralıklarla veriyi yeniden çeker. Bir sembol alınamazsa yayındaki son değeri korur ve tabloda "eski" etiketiyle gösterir.
+
+> **Not:** GitHub, zamanlanmış iş akışlarını yoğunluğa göre birkaç dakika geciktirebilir. Ayrıca 60 gün boyunca hiç commit almayan depolarda zamanlanmış iş akışlarını durdurur; bu durumda Actions sekmesinden yeniden etkinleştirmeniz gerekir.
+
+## Yerelde çalıştırma
+
+```bash
+python scripts/fetch_markets.py      # data/markets.json üretir
+python -m http.server 8000           # http://localhost:8000
+```
+
+`index.html` dosyasını doğrudan çift tıklayarak (`file://`) açmayın; tarayıcı yerel JSON dosyasını okumayı engeller.
+
+## Özelleştirme
+
+- **Sembol eklemek veya çıkarmak:** `scripts/fetch_markets.py` içindeki `GROUPS` listesini düzenleyin. Yahoo sembollerini kullanın: BIST için `.IS` eki (`SASA.IS`), döviz için `=X` (`USDTRY=X`), vadeliler için `=F` (`GC=F`).
+- **Kripto listesi, öne çıkan kartlar ve şerit:** `assets/app.js` başındaki `COINS`, `HERO` ve `TAPE` dizilerini düzenleyin.
+- **Güncelleme sıklığı:** `.github/workflows/pages.yml` içindeki `cron` satırlarını değiştirin.
+
+## Dosya yapısı
+
+```
+index.html                    Sayfa
+assets/style.css              Stil (açık/koyu tema)
+assets/app.js                 Uygulama: veri yükleme, tablo, grafik, canlı akış, çevirici
+data/markets.json             Actions tarafından üretilen veri (depodaki kopya örnektir)
+scripts/fetch_markets.py      Veri toplayıcı (yalnızca Python standart kütüphanesi)
+.github/workflows/pages.yml   Veri güncelleme ve Pages yayını
+```
+
+## Uyarı
+
+Veriler bilgilendirme amaçlıdır, gecikmeli olabilir ve yatırım tavsiyesi değildir. Yahoo Finance verisi resmî bir API değildir; kullanım koşulları değişebilir.

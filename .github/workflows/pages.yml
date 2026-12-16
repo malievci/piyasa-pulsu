@@ -1,0 +1,64 @@
+# Piyasa verilerini Yahoo Finance'ten çeker ve siteyi GitHub Pages'e yayınlar.
+# Ayarlar > Pages > Build and deployment > Source: "GitHub Actions" seçilmelidir.
+name: Veriyi güncelle ve yayınla
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Saatler UTC'dir (Türkiye = UTC+3).
+    # Hafta içi 06:00–21:30 UTC (09:00–00:30 TSİ) arası her 15 dakikada bir:
+    # BIST seansını ve ABD seansını kapsar.
+    - cron: "*/15 6-21 * * 1-5"
+    # Hafta sonu ve gece: 3 saatte bir (döviz ve vadeliler için)
+    - cron: "0 */3 * * 0,6"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pages yapılandırması
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Piyasa verilerini çek
+        env:
+          # Bir sembol alınamazsa yayındaki son değer kullanılır
+          PREVIOUS_DATA_URL: ${{ steps.pages.outputs.base_url }}/data/markets.json
+        run: python scripts/fetch_markets.py
+
+      - name: Site dosyalarını hazırla
+        run: |
+          mkdir -p _site
+          cp -r index.html assets data _site/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
