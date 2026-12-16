@@ -25,6 +25,7 @@
     <div class="status" id="status" role="status" aria-live="polite">
       <span class="dot"></span><span class="status-text">Yükleniyor…</span>
     </div>
+    <a class="nav-bot" href="#bot">Al-Sat Botu</a>
     <button class="icon-btn" id="themeBtn" type="button" aria-label="Açık/koyu tema" title="Tema">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
     </button>
@@ -77,6 +78,7 @@
           <div class="ranges" id="ranges" role="group" aria-label="Zaman aralığı"></div>
           <div class="chart" id="chart" tabindex="0" aria-label="Fiyat grafiği; ok tuşlarıyla gezinin"></div>
           <dl class="stats" id="dStats"></dl>
+          <button class="link-btn" id="dBot" type="button">Bu varlıkla al-sat botunu dene →</button>
         </section>
 
         <section class="card movers" aria-label="Günün hareketlileri">
@@ -102,6 +104,88 @@
         </section>
       </aside>
     </div>
+    <section class="card bot" id="bot" aria-labelledby="botTitle">
+      <div class="bot-head">
+        <h2 id="botTitle">Al-Sat Botu <span class="badge">Oyun · sanal para</span></h2>
+        <p class="muted">Bir varlık ve strateji seçip sanal sermayenizi girin. Bot teknik analiz göstergelerine göre kendisi alır ve satar, sermayenizin şu anki değerini anlık gösterir. Siz durdurana kadar çalışır.</p>
+      </div>
+      <div class="bot-grid">
+        <form class="bot-form" id="botForm" novalidate>
+          <label class="field"><span>Varlık</span><select id="botAsset"></select></label>
+          <label class="field"><span>Strateji</span><select id="botStrategy"></select></label>
+          <p class="hint" id="botStratDesc"></p>
+          <div class="field">
+            <span>Mod</span>
+            <div class="seg" role="radiogroup" aria-label="Mod">
+              <label><input type="radio" name="botMode" value="live" checked><span>Canlı</span></label>
+              <label><input type="radio" name="botMode" value="replay"><span>Hızlı geri test</span></label>
+            </div>
+          </div>
+          <p class="hint" id="botModeHint"></p>
+          <label class="field" id="botIntervalField"><span>Mum periyodu (analiz sıklığı)</span>
+            <select id="botInterval">
+              <option value="1m" selected>1 dakika</option>
+              <option value="5m">5 dakika</option>
+              <option value="15m">15 dakika</option>
+              <option value="1h">1 saat</option>
+            </select>
+          </label>
+          <label class="field" id="botSpeedField" hidden><span>Oynatma hızı</span>
+            <select id="botSpeed">
+              <option value="3">Yavaş (3 mum/sn)</option>
+              <option value="10" selected>Normal (10 mum/sn)</option>
+              <option value="40">Hızlı (40 mum/sn)</option>
+              <option value="200">Çok hızlı (200 mum/sn)</option>
+            </select>
+          </label>
+          <label class="field"><span>Başlangıç sermayesi <em id="botCurLabel"></em></span>
+            <input id="botCapital" type="number" min="1" step="any" value="10000" inputmode="decimal">
+          </label>
+          <div class="field-row">
+            <label class="field"><span>Komisyon %</span><input id="botFee" type="number" min="0" max="5" step="0.01" value="0.1"></label>
+            <label class="field"><span>Zarar durdur %</span><input id="botSL" type="number" min="0" max="90" step="0.5" value="0" title="0 = kapalı"></label>
+            <label class="field"><span>Kâr al %</span><input id="botTP" type="number" min="0" max="500" step="0.5" value="0" title="0 = kapalı"></label>
+          </div>
+          <p class="error-msg" id="botMsg" role="alert" hidden></p>
+          <div class="bot-actions">
+            <button type="submit" class="btn primary" id="botStart">▶ Botu başlat</button>
+            <button type="button" class="btn danger" id="botStop" disabled>■ Durdur</button>
+            <button type="button" class="btn ghost" id="botReset">Sıfırla</button>
+          </div>
+          <p class="hint">Sanal parayla oynanan bir simülasyondur; gerçek emir gönderilmez. Bot yalnızca bu sayfa açıkken çalışır. Geçmiş performans gelecekteki sonuçları göstermez.</p>
+        </form>
+
+        <div class="bot-main">
+          <div class="bot-empty" id="botEmpty">
+            <p><strong>Nasıl oynanır?</strong></p>
+            <ol>
+              <li>Bir varlık seçin. Canlı mod kripto paralarda gerçek zamanlı fiyatla çalışır; diğer varlıklarda geçmiş veriyle hızlı geri test yapılır.</li>
+              <li>Bir strateji seçin ve sanal sermayenizi girin.</li>
+              <li><strong>Botu başlat</strong>'a basın. Bot her mum kapanışında analiz yapıp alır, satar ya da bekler.</li>
+              <li>İstediğiniz an <strong>Durdur</strong>'a basın; sermayenizin son değeri ekranda kalır.</li>
+            </ol>
+          </div>
+          <div id="botDash" hidden>
+            <div class="bot-status" id="botStatus" role="status" aria-live="polite"></div>
+            <div class="kpis" id="botKpis"></div>
+            <div id="botAnalysis"></div>
+            <div class="bchart-head"><h4>Fiyat ve botun işlemleri</h4>
+              <span class="legend"><i class="mk-key up">▲</i> Alım <i class="mk-key down">▼</i> Satış <i class="warm-key"></i> Isınma verisi</span></div>
+            <div class="bchart" id="botPriceChart"></div>
+            <div class="bchart-head"><h4>Portföy değeri</h4>
+              <span class="legend"><i class="key s-bot"></i> Bot <i class="key s-bh"></i> Al ve tut <i class="key base-key"></i> Başlangıç</span></div>
+            <div class="bchart small" id="botEqChart"></div>
+            <h4>İşlem geçmişi</h4>
+            <div class="table-wrap">
+              <table class="ttable">
+                <thead><tr><th>Zaman</th><th>İşlem</th><th class="num">Fiyat</th><th class="num">Tutar</th><th class="num">Kâr / zarar</th><th>Gerekçe</th></tr></thead>
+                <tbody id="botTrades"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="foot">
@@ -110,5 +194,6 @@
   </footer>
 
   <script src="assets/app.js" defer></script>
+  <script src="assets/bot.js" defer></script>
 </body>
 </html>

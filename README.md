@@ -10,6 +10,7 @@ BIST, döviz, altın, emtia, ABD hisseleri ve kripto paralar için gerçek piyas
 - **Canlı kripto:** Binance WebSocket akışıyla anlık fiyatlar
 - **Günün hareketlileri:** en çok yükselen ve düşen hisse ve kriptolar
 - **Döviz çevirici:** ECB referans kurlarıyla
+- **Al-Sat Botu (oyun):** Sanal sermayeyle, seçilen varlıkta teknik analize göre kendi kendine alıp satan bot. Portföyün anlık değerini, kâr/zararı, "al ve tut" ile karşılaştırmayı ve her işlemin gerekçesini gösterir. Siz **Durdur**'a basana kadar çalışır.
 - Açık/koyu tema, mobil uyumlu tasarım, adres çubuğunda paylaşılabilir varlık bağlantısı (ör. `#THYAO.IS`)
 
 ## Veri mimarisi
@@ -24,6 +25,17 @@ GitHub Pages yalnızca statik dosya sunar. Hisse ve BIST verisi sağlayan servis
 | Çevirici kurları | Frankfurter (ECB) | Tarayıcıdan | Günlük |
 
 Hiçbir API anahtarı gerekmez.
+
+## Al-Sat Botu
+
+| Mod | Varlıklar | Nasıl çalışır |
+|---|---|---|
+| **Canlı** | Kripto paralar | Binance canlı mum akışına bağlanır. Her mum kapanışında (1 dk, 5 dk, 15 dk ya da 1 saat) analiz yapar ve karar verir; her fiyat hareketinde portföyü yeniden değerler. Siz durdurana kadar çalışır; sayfa yenilenirse kaldığı yerden devam eder (durum tarayıcının `localStorage` alanında saklanır). |
+| **Hızlı geri test** | Tüm varlıklar | Geçmiş veriyi (hisse, döviz ve emtiada son 1 yılın günlük kapanışları; kriptoda son ~41 günün saatlik mumları) hızlandırılmış oynatır. İstediğiniz an durdurabilirsiniz. |
+
+Stratejiler: hareketli ortalama kesişimi (9/21), RSI (14), MACD (12/26/9), Bollinger bantları (20, 2σ) ve bu dört göstergenin oylamasıyla karma skor. Komisyon, zarar durdur ve kâr al ayarlanabilir. Bot yalnızca alım yönlü işlem yapar (açığa satış yok) ve her alımda nakdin tamamını kullanır.
+
+Bot gerçek emir göndermez; tamamen sanal parayla oynanan bir simülasyondur ve yalnızca sayfa açıkken çalışır.
 
 ## Yayınlama (GitHub Pages)
 
@@ -55,6 +67,7 @@ python -m http.server 8000           # http://localhost:8000
 ## Özelleştirme
 
 - **Sembol eklemek veya çıkarmak:** `scripts/fetch_markets.py` içindeki `GROUPS` listesini düzenleyin. Yahoo sembollerini kullanın: BIST için `.IS` eki (`SASA.IS`), döviz için `=X` (`USDTRY=X`), vadeliler için `=F` (`GC=F`).
+- **Bot stratejileri:** `assets/bot.js` içindeki `STRATEGIES` nesnesine yeni bir strateji ekleyebilirsiniz.
 - **Kripto listesi, öne çıkan kartlar ve şerit:** `assets/app.js` başındaki `COINS`, `HERO` ve `TAPE` dizilerini düzenleyin.
 - **Güncelleme sıklığı:** `.github/workflows/pages.yml` içindeki `cron` satırlarını değiştirin.
 
@@ -64,6 +77,7 @@ python -m http.server 8000           # http://localhost:8000
 index.html                    Sayfa
 assets/style.css              Stil (açık/koyu tema)
 assets/app.js                 Uygulama: veri yükleme, tablo, grafik, canlı akış, çevirici
+assets/bot.js                 Al-Sat Botu: göstergeler, stratejiler, işlem motoru
 data/markets.json             Actions tarafından üretilen veri (depodaki kopya örnektir)
 scripts/fetch_markets.py      Veri toplayıcı (yalnızca Python standart kütüphanesi)
 .github/workflows/pages.yml   Veri güncelleme ve Pages yayını

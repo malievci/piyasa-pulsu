@@ -393,7 +393,9 @@
     const it = state.items.get(key);
     if (!it) return;
     state.selected = key;
-    try { history.replaceState(null, '', `#${encodeURIComponent(key)}`); } catch (e) { /* file:// */ }
+    if (scroll || state.items.has(decodeURIComponent(location.hash.slice(1)))) {
+      try { history.replaceState(null, '', `#${encodeURIComponent(key)}`); } catch (e) { /* file:// */ }
+    }
     document.querySelectorAll('tr[data-row]').forEach((tr) => tr.classList.toggle('sel', tr.dataset.row === key));
     document.querySelectorAll('[data-hero]').forEach((b) => b.classList.toggle('sel', b.dataset.hero === key));
     renderDetail();
@@ -687,6 +689,7 @@
     } else {
       renderDetail();
     }
+    document.dispatchEvent(new CustomEvent('pp:data'));
   }
 
   function bindTable() {
@@ -744,6 +747,24 @@
       }
     });
   }
+
+  // Bot modülü (assets/bot.js) için ortak yardımcılar
+  window.PP = {
+    state,
+    items: state.items,
+    groups: () => state.groups,
+    klines,
+    fmtNum,
+    fmtPct,
+    nf: (d) => nf(d),
+    h,
+    sv,
+    dtFull,
+    dtDate,
+    dtDay,
+    dtTime,
+    BN_WS: 'wss://data-stream.binance.vision/ws/',
+  };
 
   init();
 })();
