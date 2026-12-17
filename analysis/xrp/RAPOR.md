@@ -304,6 +304,45 @@ Her hafta son L günün en güçlü 1 ya da 2 coini tutuldu; getirisi negatifse 
 - Ancak **hiçbiri her yıl kârlı değil** ve en büyük düşüşler **−%37 ile −%65** arasında. Öğrenen botta bu −%15 ile −%19 arasında.
 - **Sonuç:** Getirisi öğrenen botla benzer, riski 2–3 kat fazla. Yükseliş yıllarında çok güçlü, düşüşte zayıf. Sayfaya eklenmedi; ayrı bir "portföy rotasyonu" oyunu olarak eklenebilir.
 
+## 8. Kademeli alım ve parçalı satış (3 yıl)
+
+Sayfadaki güncel profiller (kripto: Kaufman kapısı ve günlük trend onayı) ile, para yönetiminin tek başına etkisi ölçüldü.
+
+**Kurallar:**
+- **Kademeli alım:** Ağırlıklı oya göre hedef pozisyon. Örnek: oy %55 → sermayenin 1/3'ü, %65 → 2/3'ü, %75 → tamamı.
+  - "Azaltır" sürümü: oy düşünce pozisyonu da küçültür.
+  - "Yalnız ekler" sürümü: yalnızca ekleme yapar.
+- **Kısmi kâr al / zarar kes:** Ortalama maliyete göre eşik aşılınca pozisyonun bir kısmı satılır. Kısmi satıştan sonra, oy yeniden %55'in altına inip yükselmeden ekleme yapılmaz.
+- Betikler: `partial.mjs`, `votepower.mjs`.
+
+Kripto, 8 saat, 4 coin; 3 yıllık birleşik getiri:
+
+| Kural | Medyan | Ortalama | En kötü | Yıllar (ort.) 2024 / 2025 / 2026 | Ort. en büyük düşüş | Yıllık getiri / düşüş |
+|---|---|---|---|---|---|---|
+| **Temel: hepsi ya da hiç** | **+%117** | **+%121** | +%6 | +54 / +24 / +11 | −%18 | **1,98** |
+| Kademe 1/3-2/3-tam (55/65/75), azaltır | +%105 | +%107 | +%6 | +49 / +22 / +10 | −%17 | 1,73 |
+| Kademe 1/3-2/3-tam (55/70/85), azaltır | +%85 | +%106 | +%3 | +48 / +22 / +9 | −%16 | 1,56 |
+| Kademe 1/3-2/3-tam (55/65/75), yalnız ekler | +%118 | +%107 | +%9 | +50 / +23 / +9 | −%18 | 1,89 |
+| Kademe yarım-tam (55/70), yalnız ekler | +%118 | +%115 | +%6 | +52 / +24 / +10 | −%17 | 1,98 |
+| Kısmi kâr al: +%10'da yarısı | +%69 | +%60 | +%3 | +20 / +22 / +8 | −%15 | 1,44 |
+| **Kısmi kâr al: +%20'de yarısı** | +%108 | +%88 | **+%14** | +30 / **+29** / +11 | −%17 | 1,62 |
+| Kâr merdiveni: +%10'da 1/3, +%20'de 1/3 | +%82 | +%71 | +%8 | +24 / +25 / +9 | −%16 | 1,51 |
+| Kısmi zarar kes: −%5'te yarısı | +%81 | +%111 | +%6 | +47 / +24 / +11 | −%18 | 1,35 |
+| Kısmi zarar kes: −%10'da yarısı | Temelle aynı (hiç tetiklenmedi) | | | | | |
+| Kademe + kâr al %20 + zarar kes %10 | +%97 | +%82 | +%14 | +29 / +28 / +10 | −%15 | 1,56 |
+
+**Bulgular:**
+- **Kademeli alım kârı artırmadı.** Oy gücü, sonraki getiriyi sırayla öngörmüyor: 8 saatte, sonraki 6 mumun getirisi oy kademeleri arasında tutarsız. Üstelik kapı açıkken oy çoğunlukla zaten %75'in üzerinde (gözlemlerin ~%75'i), yani kademeli kural çoğu zaman tam pozisyona denk geliyor. Fark yalnızca trend başlangıçlarındaki eksik pozisyon oluyor, o da kazancı azaltıyor.
+- **Kısmi kâr al bir takas.** +%20'de yarısını satmak:
+  - Yatay ve düşüş yıllarını iyileştirdi (2025: +%24 → +%29) ve en kötü coini +%6'dan +%14'e çıkardı.
+  - Ama 2024 yükselişinde kazancı neredeyse yarıya indirdi (+%54 → +%30). Ortalama ve risk/getiri oranı düştü.
+  - +%10 eşiği açıkça kötü.
+- **Kısmi zarar kes etkisiz ya da zararlı.**
+  - −%10 eşiği hiç tetiklenmedi; bot zaten Kaufman kapısıyla erken çıkıyor.
+  - −%5'te yarısını satmak medyanı +%117'den +%81'e düşürdü.
+- **Günlük hisse/endeks profili:** Hiçbir kural temeli belirgin geçmedi. Kâr merdiveni 14 varlığın 9'unda biraz daha iyi, ama ortalama getiriyi düşürdü (+%38 → +%32).
+- **Sonuç:** Sayfadaki varsayılan "hepsi ya da hiç" olarak kaldı. Kısmi kâr al (+%20'de yarısı), daha düzgün bir sermaye eğrisi isteyen kullanıcı için anlamlı bir seçenek olabilir; ancak beklenen getiriyi düşürür.
+
 ## Sınırlar
 
 - Üç yıl ve üç rejim (güçlü yükseliş, yatay/düşüş, sert düşüş) test edildi. Yükseliş yılında kapı, al-tutun belirgin şekilde gerisinde kalıyor.
@@ -341,5 +380,9 @@ DATA=xrpusdt_15m3y.bin BARMIN=15 OUT=F_xrp.json node fibtest.mjs && node fibsum.
 DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto SET=ideas TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=I_xrp_2026.json node learnsim.mjs
 node ideasum.mjs I
 node rotation.mjs
+
+# Kademeli alım / parçalı satış
+DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=P_xrp_2026.json node partial.mjs
+node ideasum.mjs P
 DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto SET=fib TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=B_xrp_2026.json node learnsim.mjs
 ```

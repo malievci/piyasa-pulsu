@@ -117,9 +117,9 @@ function runLearner(d, opt) {
     const price = c[i];
     let gateOk = true;
     if (opt.erGate) gateOk = kauf._er[i] > opt.erGate && price > kauf._k[i];
-    if (opt.rec) { opt.rec.push([i, vote, gateOk ? 1 : 0]); continue; } // yalnızca kayıt: işlemi sltp.mjs yapar
     if (vote < 0.55) armed = true;
     const fOk = !filt || filt[i] === 1;
+    if (opt.rec) { opt.rec.push([i, vote, gateOk ? 1 : 0, fOk ? 1 : 0]); continue; } // yalnızca kayıt: işlemi sltp.mjs / partial.mjs yapar
     const frac = vol ? Math.min(1, opt.volTarget / Math.max(1e-9, vol[i] || Infinity)) : 1;
     if (qty === 0 && vote >= 0.55 && armed && gateOk && fOk) { const inv = cash * frac; entryCost = inv; qty = (inv * (1 - FEE)) / price; cash -= inv; trades++; entry = price; }
     else if (qty > 0 && (vote <= 0.45 || (opt.gateExit && !gateOk) || (opt.filtExit && !fOk) || (opt.exitKama && price < kauf._k[i]) || (sw && d.H[i] >= sw.H[i - 1] * 0.99 && price < sw.H[i - 1]))) { const got = qty * price * (1 - FEE); cash += got; qty = 0; if (got > entryCost) wins++; }
@@ -199,7 +199,7 @@ const VARIANTS = (process.env.SET === 'ideas') ? [
   ['V7 V6 + kapı çıkışı da yönetir', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: true }],
 ];
 export { runLearner, pageExperts, kaufmanExperts };
-export const PROFILE_OPT = { crypto: { ...G, erGate: 0.4 }, daily: { temp: 25, lr: 0.05, cash: true, kaufman: true } };
+export const PROFILE_OPT = { crypto: { ...G, erGate: 0.4, filt: (d) => htfFilter(d, 1440, 'sma50') }, daily: { temp: 25, lr: 0.05, cash: true, kaufman: true } };
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop());
 const TFS = isMain ? (process.env.TFS || '15,60,240,480,720,1440').split(',').map(Number) : [];
 const tfName = (m) => (m < 60 ? `${m} dk` : m < 1440 ? `${m / 60} saat` : '1 gün');
