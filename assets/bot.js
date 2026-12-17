@@ -499,6 +499,8 @@
    *    (XRP/BTC/ETH × 1 sa–1 gün: 15 kombinasyonun 14'ünde eski sürümden iyi)
    *  - Günlük hisse/endeks/döviz/emtia: Kaufman uzmanları + Nakit, kapı yok
    *    (14 varlıkta ortalama getiri %8,9 → %15,0; günlük veride kapı fazla seçici kaldı)
+   * 3 yıllık doğrulama (2024–2026, XRP/BTC/ETH/SOL): her iki profil de korundu;
+   * kripto için varsayılan mum 8 saat oldu (4 coinin hepsi 3 yılda kârlı, ort. +%100).
    */
   const EXPERTS = [
     { id: 'sma', name: 'SMA kesişimi', cls: 'c1' },
@@ -612,7 +614,7 @@
   async function prepareLearn() {
     let data;
     if (S.item.kind === 'crypto') {
-      S.barMin = LEARN_TF_MIN[S.learnTf] || 240;
+      S.barMin = LEARN_TF_MIN[S.learnTf] || 480;
       const rows = await klinesRange(S.symbol, S.learnTf, Date.now() - 730 * 864e5 - (WARMUP + 5) * S.barMin * 60e3);
       const now = Date.now();
       data = rows.filter((k) => k[2] < now).map((k) => [k[0], k[1]]); // yalnızca kapanmış mumlar

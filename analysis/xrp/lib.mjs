@@ -1,10 +1,20 @@
 import { readFileSync } from 'node:fs';
 export const FEE = 0.001 + 0.0001;
-export const TEST_START = Date.UTC(2025, 11, 17);
-export const MID = Date.UTC(2026, 5, 17);
-const raw = new Float64Array(readFileSync(new URL('./' + (process.env.DATA || 'xrp_1m.bin'), import.meta.url)).buffer.slice(0));
+// Test penceresi ortamdan ayarlanabilir: TEST_START=2024-12-17 TEST_END=2025-12-17
+// DATA_FROM verilirse daha eski veri atılır (sayfadaki gibi ~1 yıl ön eğitim için).
+const envDate = (k, def) => (process.env[k] ? Date.parse(process.env[k] + 'T00:00:00Z') : def);
+export const TEST_START = envDate('TEST_START', Date.UTC(2025, 11, 17));
+const TEST_END = envDate('TEST_END', Infinity);
+const DATA_FROM = envDate('DATA_FROM', -Infinity);
+let raw = new Float64Array(readFileSync(new URL('./' + (process.env.DATA || 'xrp_1m.bin'), import.meta.url)).buffer.slice(0));
+{
+  const keep = [];
+  for (let i = 0; i < raw.length; i += 6) if (raw[i] >= DATA_FROM && raw[i] < TEST_END) keep.push(i);
+  if (keep.length * 6 !== raw.length) { const r2 = new Float64Array(keep.length * 6); keep.forEach((j, k) => r2.set(raw.subarray(j, j + 6), k * 6)); raw = r2; }
+}
 const N1 = raw.length / 6;
 export const END = raw[(N1 - 1) * 6] + (+(process.env.BARMIN || 1)) * 60e3;
+export const MID = process.env.TEST_START ? Math.round((TEST_START + END) / 2) : Date.UTC(2026, 5, 17);
 /* ---------- Yeniden örnekleme ---------- */
 function resample(min) {
   const ms = min * 60e3;

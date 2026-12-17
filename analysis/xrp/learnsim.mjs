@@ -109,9 +109,10 @@ function runLearner(d, opt) {
     const price = c[i];
     let gateOk = true;
     if (opt.erGate) gateOk = kauf._er[i] > opt.erGate && price > kauf._k[i];
+    if (opt.rec) { opt.rec.push([i, vote, gateOk ? 1 : 0]); continue; } // yalnızca kayıt: işlemi sltp.mjs yapar
     if (vote < 0.55) armed = true;
     if (qty === 0 && vote >= 0.55 && armed && gateOk) { entryCost = cash; qty = (cash * (1 - FEE)) / price; cash = 0; trades++; entry = price; }
-    else if (qty > 0 && (vote <= 0.45 || (opt.gateExit && !gateOk))) { cash = qty * price * (1 - FEE); qty = 0; if (cash > entryCost) wins++; }
+    else if (qty > 0 && (vote <= 0.45 || (opt.gateExit && !gateOk) || (opt.exitKama && price < kauf._k[i]))) { cash = qty * price * (1 - FEE); qty = 0; if (cash > entryCost) wins++; }
     eq = cash + qty * price; peak = Math.max(peak, eq); dd = Math.min(dd, eq / peak - 1);
     if (i === mid - 1) eqMid = eq;
   }
@@ -119,7 +120,21 @@ function runLearner(d, opt) {
 }
 
 const BASE7 = { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: true };
-const VARIANTS = (process.env.SET === 'daily') ? [
+const G = { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, gateExit: true };
+const VARIANTS = (process.env.SET === 'y3') ? [
+  ['V0 eski sayfa', { temp: 25, lr: 0.05 }],
+  ['V2 kapısız (günlük profil)', { temp: 25, lr: 0.05, cash: true, kaufman: true }],
+  ['V5 kapısız + ML Kaufman', { ...G, gateExit: false }],
+  ['V7 ER>0,4 (kripto profili)', { ...G, erGate: 0.4 }],
+  ['V7 ER>0,3', { ...G, erGate: 0.3 }],
+  ['V7 ER>0,2', { ...G, erGate: 0.2 }],
+  ['V7 ER>0,4 yalnız giriş', { ...G, erGate: 0.4, gateExit: false }],
+  ['V7 yalnız fiyat>KAMA', { ...G, erGate: 1e-9 }],
+  ['V8 ER>0,4 giriş, KAMA altı çıkış', { ...G, erGate: 0.4, gateExit: false, exitKama: true }],
+  ['V8 ER>0,3 giriş, KAMA altı çıkış', { ...G, erGate: 0.3, gateExit: false, exitKama: true }],
+  ['V8 ER>0,5 giriş, KAMA altı çıkış', { ...G, erGate: 0.5, gateExit: false, exitKama: true }],
+  ['V7 ER>0,5', { ...G, erGate: 0.5 }],
+] : (process.env.SET === 'daily') ? [
   ['V0 mevcut sayfa', { temp: 25, lr: 0.05 }],
   ['V2 + Nakit + Kaufman uzmanları', { temp: 25, lr: 0.05, cash: true, kaufman: true }],
   ['V4 + ML özellikleri + maliyet etiketi', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true }],
@@ -144,7 +159,10 @@ const VARIANTS = (process.env.SET === 'daily') ? [
   ['V6 + Kaufman rejim kapısı (ER>0,3 ve fiyat>KAMA)', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: false }],
   ['V7 V6 + kapı çıkışı da yönetir', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: true }],
 ];
-const TFS = (process.env.TFS || '15,60,240,480,720,1440').split(',').map(Number);
+export { runLearner, pageExperts, kaufmanExperts };
+export const PROFILE_OPT = { crypto: { ...G, erGate: 0.4 }, daily: { temp: 25, lr: 0.05, cash: true, kaufman: true } };
+const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop());
+const TFS = isMain ? (process.env.TFS || '15,60,240,480,720,1440').split(',').map(Number) : [];
 const tfName = (m) => (m < 60 ? `${m} dk` : m < 1440 ? `${m / 60} saat` : '1 gün');
 const p = (x) => (x * 100).toFixed(1).padStart(7) + '%';
 const out = [];
@@ -159,4 +177,4 @@ for (const m of TFS) {
   }
 }
 import { writeFileSync } from 'node:fs';
-writeFileSync(new URL('./learn_results.json', import.meta.url), JSON.stringify(out));
+if (isMain) writeFileSync(new URL('./' + (process.env.OUT || 'learn_results.json'), import.meta.url), JSON.stringify(out));

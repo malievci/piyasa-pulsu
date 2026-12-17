@@ -1,4 +1,4 @@
-# XRP/USDT: Strateji ve zaman dilimi analizi (17 Aralık 2025 → 17 Aralık 2026)
+# XRP/USDT: Strateji ve zaman dilimi analizi (17 Aralık 2025 → 17 Aralık 2026, 3 yıllık doğrulamayla)
 
 Sayfadan bağımsız, çevrimdışı geri test. Amaç: XRP için en iyi stratejileri ve takip edilmesi gereken mum periyodunu (kaç dakikalık veri) belirlemek, Perry Kaufman'ın yöntemlerini (Verimlilik Oranı, KAMA, gürültü filtresi) değerlendirmek ve bulgularla sayfadaki öğrenen botu iyileştirmek.
 
@@ -85,10 +85,147 @@ Sayfanın kendi kodunda (1 yıl ön eğitim, 4 saatlik mum) XRP sonucu **+%10,6*
 | Kripto | Binance mumları, 1 sa – 1 gün (varsayılan 4 sa) | V7, ER > 0,4 |
 | Günlük piyasa | Hisse, endeks, döviz, emtia (günlük) | V2: Kaufman uzmanları + Nakit, kapı yok |
 
+## 4. Üç yıllık doğrulama (17.12.2023 → 17.12.2026)
+
+İlk analiz tek bir düşüş yılına dayanıyordu. Bulguların başka piyasa koşullarında da geçerli olup olmadığını görmek için her yılı ayrı bir test penceresi olarak çalıştırdım. Her pencereden önce, sayfadaki ön eğitim gibi, botun 1 yıl geleceği görmeden öğrenmesine izin verdim.
+
+**Veri:**
+- XRP: 15 dakikalık mumlar.
+- BTC, ETH, SOL: 1 saatlik mumlar.
+- Günlük veri: 14 hisse, endeks, döviz ve emtia (Yahoo, 5 yıl).
+- Dönem: Kasım 2022'den bugüne.
+
+Bu üç yıl, üç farklı piyasa rejimini kapsıyor:
+
+| Al-tut | 2024 | 2025 | 2026 |
+|---|---|---|---|
+| XRP | **+%301** | −%22 | −%62 |
+| BTC | +%151 | −%17 | −%50 |
+| ETH | +%79 | −%26 | −%54 |
+| SOL | +%193 | −%40 | −%58 |
+
+### Zaman dilimi: sonuç değişmedi, 8 saat öne çıktı
+
+XRP'de 34 stratejinin 3 yıllık birleşik getirisinin medyanı:
+
+| | 15 dk | 1 sa | 4 sa | 8 sa | 12 sa | 1 gün |
+|---|---|---|---|---|---|---|
+| Medyan | −%97 | −%1 | +%27 | +%51 | +%44 | +%52 |
+
+- 15 dakika her yıl yıkıcı oldu. Kaufman ER, 3 yılın hepsinde ve her periyotta 0,29 ile 0,35 arasında kaldı.
+- Yalnızca alım yapan tek bir sabit strateji, XRP'de 3 yılın hepsinde kârlı olamadı. Bunu başaran tek yapılandırma 1 günlük mumdaki 34 stratejiden biriydi.
+- Her yılın kazananı farklıydı. 3 yılda en iyi birleşik sonuçlar:
+  - 12 saatte Bollinger 20/2,5: +%237 (yıllar: +59 / +156 / −18).
+  - 8 saatte EMA 9/21 + ER > 0,4: +%224 (yıllar: +305 / −11 / −10).
+
+### Öğrenen bot: kripto profili (V7, ER > 0,4) üç yılda da doğrulandı
+
+Ortalama 3 yıllık birleşik getiri, 4 coinde (XRP, BTC, ETH, SOL):
+
+| Mum | Eski sayfa (V0) | **V7 kripto profili** | V7 en kötü coin | V7 en büyük düşüş (aralık) |
+|---|---|---|---|---|
+| 1 saat | −%88 | −%42 | −%68 | −%21 … −%51 |
+| 4 saat | −%50 | +%17 | −%23 | −%22 … −%35 |
+| **8 saat** | +%11 | **+%100** | **+%5** | **−%15 … −%19** |
+| 12 saat | %0 | +%82 | −%18 | −%14 … −%30 |
+| 1 gün | +%10 | +%54 | +%3 | −%15 … −%38 |
+
+- **8 saatte dört coin de 3 yılda kârlı.** XRP'nin yılları +%132 / +%24 / +%13, 3 yılda **+%225**; aynı dönemde al-tut +%18. Bu nedenle sayfadaki varsayılan mum **4 saatten 8 saate** alındı.
+- **1 saat her coinde zararlı.** Seçicide "komisyon ağır basar" uyarısı eklendi.
+
+Kapı ve çıkış alternatifleri de denendi. Kripto, 4–12 saat, 12 coin × periyot kombinasyonu:
+
+| Varyant | Yıllık ort. 2024 / 2025 / 2026 | 3y ort. | Ort. en büyük düşüş | V0'dan iyi | Kârlı yıl |
+|---|---|---|---|---|---|
+| V0 eski sayfa | +81 / −26 / −41 | −%13 | −%55 | — | 13/36 |
+| V2 kapısız | +72 / −23 / −13 | +%11 | −%45 | 10/12 | 15/36 |
+| **V7 ER > 0,4 (seçilen)** | +38 / **+10 / +5** | **+%66** | −%22 | **12/12** | **25/36** |
+| V7 ER > 0,3 | +42 / −1 / −4 | +%39 | −%30 | 10/12 | 16/36 |
+| V7 ER > 0,5 | +24 / +13 / +7 | +%57 | −%18 | 12/12 | 24/36 |
+| ER > 0,4 yalnız giriş (kapı çıkışı yok) | +65 / −5 / −1 | +%57 | −%31 | 12/12 | 21/36 |
+| ER > 0,4 giriş, KAMA altı çıkış | +48 / −2 / −2 | +%46 | −%27 | 10/12 | 20/36 |
+
+V7 ER > 0,4 en dengeli seçenek oldu, ancak bir bedeli var. Yükseliş yılında (2024) al-tutun çok gerisinde kalıyor: ortalama +%38'e karşı al-tut +%181. Kapı, düşüşten korunmak için yükselişin bir kısmını kaçırıyor.
+
+### Günlük piyasa profili (V2) de doğrulandı
+
+14 varlık, 3 yıl:
+
+| Varyant | 3y medyan | 3y ort. | Ort. en büyük düşüş | V0'dan iyi | Kârlı yıl |
+|---|---|---|---|---|---|
+| V0 eski sayfa | +%19 | +%25 | −%25 | — | 27/42 |
+| **V2 kapısız (seçilen)** | **+%32** | +%38 | −%20 | 9/14 | **32/42** |
+| V5 kapısız + ML Kaufman özellikleri | +%24 | +%44 | −%21 | 10/14 | 31/42 |
+| V7 ER > 0,4 | +%6 | +%11 | −%11 | 3/14 | 26/42 |
+
+## 5. Zarar durdur (SL) ve kâr al (TP): hangi değerler işe yarardı? (3 yıl)
+
+**Kapsam:**
+- Zaman: Her test yılı ayrı (2024–2026).
+- Değerler: SL %3–%25, TP %5–%100 ve iz süren stop %5–%30, tüm kombinasyonlarıyla.
+- Kontrol, sayfadaki gibi mum kapanışında yapıldı. Risk çıkışından sonra yeni alım için sinyalin "al" dışına çıkması gerekiyor.
+- Öğrenen bot için ayrıca gerçek borsa emri gibi mum içi en düşük/en yüksek değerle tetiklenen sürüm de denendi.
+- Betikler: `sltp.mjs`, `sumsltp.mjs`, `strat_sltp.mjs`.
+
+### Öğrenen bot: SL/TP neredeyse hiç katkı sağlamıyor
+
+Kripto, 8 saat, 4 coin; 3 yıllık birleşik getiri:
+
+| Ayar | Medyan | Ortalama | En kötü coin | Ort. en büyük düşüş |
+|---|---|---|---|---|
+| **SL/TP yok (varsayılan)** | +%94 | **+%100** | +%5 | −%18 |
+| SL %3 | +%94 | +%92 | +%5 | −%19 |
+| SL %10 ve üstü | +%94 | +%100 | +%5 | −%18 (hiç tetiklenmedi) |
+| TP %10 | +%63 | +%36 | −%2 | −%12 |
+| TP %20 | +%103 | +%86 | +%19 | −%15 |
+| TP %50 | +%94 | +%102 | +%5 | −%18 |
+| İz süren %5 | +%80 | +%55 | +%6 | −%20 |
+
+- **Neden etkisiz:** Bot zaten Kaufman kapısı kapanınca ya da oy düşünce çıkıyor. Ortalama bir işlem SL seviyesine inmeden kapanıyor.
+- **Sıkı SL zararlı:** Gerçek emir gibi mum içinde tetiklenince SL %3, 3 yıllık ortalamayı %100'den %38'e düşürüyor; fitiller stopu sürekli patlatıyor.
+- **TP %20 bir takas:** Medyanı, en kötü coini ve düşüşü iyileştirdi, ama 2024 yükselişindeki büyük kazançları kestiği için ortalamayı düşürdü (+%53 yerine +%36). 4–12 saatin tamamında 12 kombinasyonun yalnızca 7'sinde yalın bottan iyi.
+- **Öneri:** SL 0 ya da yalnızca felaket sigortası olarak %15–20; TP 0 ya da %50.
+
+Günlük piyasa profilinde (14 varlık) de etki küçük. En iyi seçenek SL %5 oldu: medyan +%32 yerine +%35; 14 varlığın 4'ünde yalın bottan iyi.
+
+### Sabit stratejiler (Geri test modu): sıkı zarar durdur işe yarıyor, kâr al zarar veriyor
+
+Sayfadaki 7 strateji × 4 coin × 4/8 saat = 56 kombinasyon; 3 yıllık birleşik getiri:
+
+| Ayar | Medyan | Ort. en büyük düşüş | Yalından iyi getiri | Daha az düşüş |
+|---|---|---|---|---|
+| SL/TP yok | −%10 | −%49 | — | — |
+| **SL %3** | **+%4** | **−%42** | **34/56** | **45/56** |
+| SL %5 | −%4 | −%44 | 33/56 | 41/56 |
+| SL %10 | −%8 | −%47 | 25/56 | 24/56 |
+| TP %10 | −%36 | −%49 | 8/56 | 19/56 |
+| TP %50 | −%18 | −%48 | 10/56 | 10/56 |
+
+- **Trend stratejileri** (SMA, KAMA, EMA + ER, Karma skor): Sıkı SL (%3–%5) belirgin iyileştiriyor. Mum kapanışında tetiklenen stop ve ardından "trend sıfırlanana kadar bekle" kuralı, sahte kırılımlardan erken çıkmayı sağlıyor.
+- **TP trendleri kesiyor:** Neredeyse her stratejide getiriyi düşürdü.
+- **İstisna, RSI (ortalamaya dönüş):** Küçük TP (%5) yardımcı oldu.
+
+XRP, 8 saat; yalın ve en iyi SL/TP (yıllar 2024 / 2025 / 2026):
+
+| Strateji | Yalın, 3 yıl | En iyi ayar | 3 yıl | Yıllar | En büyük düşüş |
+|---|---|---|---|---|---|
+| EMA 9/21 + Kaufman ER | +%101 | SL %3 | **+%195** | +291 / −21 / −5 | −%38 (yalın −%46) |
+| Kaufman KAMA | +%73 | SL %3 | +%139 | +195 / −24 / +7 | −%40 (yalın −%47) |
+| MACD | +%133 | SL/TP yok | +%133 | +196 / +27 / −38 | −%47 |
+| SMA 9/21 | +%25 | SL %5 | +%88 | +222 / −19 / −28 | −%41 (yalın −%53) |
+| Karma skor | −%5 | SL %3 | +%82 | +151 / −14 / −15 | −%40 (yalın −%62) |
+| RSI | −%23 | TP %5 | +%64 | +27 / +101 / −36 | −%39 (yalın −%51) |
+| Bollinger | +%15 | SL/TP yok | +%15 | +20 / +20 / −20 | −%36 |
+
+**Dikkat:**
+- **Geriye dönük seçim:** "En iyi ayar" sütunu sonradan, 49 kombinasyon arasından seçildi; bu iyimser bir yanlılık. Daha güvenilir sinyal, 56 kombinasyonun genel tablosu: orada SL %3 çoğunlukta kazandırdı.
+- **Kapanışta kontrol:** Stop mum kapanışında kontrol edildiği için 8 saatlik mumda gerçekleşen zarar %3'ü aşabilir.
+- **Canlı mod farkı:** Canlı modda kontrol her fiyat güncellemesinde yapılıyor; sıkı stop orada daha sık tetiklenir ve sonuç daha kötü olabilir.
+
 ## Sınırlar
 
-- Tek bir yıl ve tek bir piyasa rejimi (sert düşüş) test edildi. Yükselen bir kripto piyasasında kapı fazla temkinli kalabilir.
-- Parametreler (ER 0,4, 4 saat varsayılanı) aynı dönemin verisiyle seçildi. Üç coinde tutarlı olmaları güven veriyor, ama gelecekteki sonucu garanti etmez.
+- Üç yıl ve üç rejim (güçlü yükseliş, yatay/düşüş, sert düşüş) test edildi. Yükseliş yılında kapı, al-tutun belirgin şekilde gerisinde kalıyor.
+- ER 0,4 eşiği önce yalnızca son yılın verisiyle seçildi. Önceki iki yıl bu seçim için bağımsız bir sınav oldu ve sonuç tuttu. 8 saatlik varsayılan ise 3 yılın tamamına bakılarak seçildi; bu seçimde hafif bir yanlılık var.
 - ML'in yön tahmini isabeti %50–55: tek başına zayıf. Botun değeri, uzmanlar arasındaki güven ayarından ve Kaufman kapısından geliyor.
 - Yatırım tavsiyesi değildir.
 
@@ -101,4 +238,17 @@ node backtest.mjs && node report.mjs
 node learnsim.mjs                  # öğrenen bot varyantları
 node fetch1h.mjs BTCUSDT && DATA=btcusdt_1h.bin BARMIN=60 SET=robust TFS=60,240,480,720,1440 node learnsim.mjs
 node longshort.mjs                 # kısa yön (bilgi amaçlı)
+
+# 3 yıllık doğrulama
+node fetchk.mjs XRPUSDT 15m 2022-11-01 xrpusdt_15m3y.bin   # BTC/ETH/SOL için: 1h, <coin>usdt_1h3y.bin
+python yahoo5y.py XU100.IS THYAO.IS ^GSPC ...               # günlük veri
+DATA=xrpusdt_15m3y.bin BARMIN=15 OUT=grid3y_xrp.json node grid3y.mjs
+DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=60,240,480,720,1440 SET=y3 \
+  TEST_START=2024-12-17 TEST_END=2025-12-17 DATA_FROM=2023-11-15 OUT=L_xrp_2025.json node learnsim.mjs
+node sum3y.mjs
+
+# Zarar durdur / kâr al taraması (öğrenen bot ve sabit stratejiler)
+DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=S_xrp_2026.json node sltp.mjs
+node sumsltp.mjs
+DATA=xrpusdt_15m3y.bin BARMIN=15 OUT=T_xrp.json node strat_sltp.mjs
 ```
