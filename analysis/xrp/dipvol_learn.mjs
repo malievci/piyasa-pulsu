@@ -8,7 +8,7 @@ const iso = (t) => new Date(t).toISOString().slice(0, 10);
 const rows = {};
 for (const s of syms) for (const y of [2024, 2025, 2026]) for (const o of [0, 10, 20, 30]) {
   const A = Date.UTC(y - 1, 11, 17) - o * 864e5, B = Date.UTC(y, 11, 17) - o * 864e5;
-  const env = { ...process.env, DATA: 'y5_' + s.replace(/[^A-Za-z0-9]/g, '_') + '.bin', BARMIN: '1440', TFS: '1440', PROF: 'daily', SET: 'dipvol', TEST_START: iso(A), TEST_END: iso(B), DATA_FROM: iso(A - 397 * 864e5), OUT: 'tmp_dvl.json' };
+  const env = { ...process.env, DATA: 'y5_' + s.replace(/[^A-Za-z0-9]/g, '_') + '.bin', BARMIN: '1440', TFS: '1440', PROF: 'daily', SET: process.env.SET || 'dipvol', TEST_START: iso(A), TEST_END: iso(B), DATA_FROM: iso(A - 397 * 864e5), OUT: 'tmp_dvl.json' };
   execFileSync('node', ['learnsim.mjs'], { env, cwd: new URL('.', import.meta.url), stdio: 'ignore' });
   for (const r of JSON.parse(readFileSync(new URL('./tmp_dvl.json', import.meta.url)))) (rows[r.name] ??= []).push({ ...r, s, y, m: s.endsWith('.IS') ? 'b' : 'u' });
 }

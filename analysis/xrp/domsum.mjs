@@ -8,7 +8,7 @@ const TF = process.env.TFS || '480';
 const rows = {};
 for (const c of COINS) for (const y of [2024, 2025, 2026]) for (const o of [0, 15]) {
   const A = Date.UTC(y - 1, 11, 17) - o * 864e5, B = Date.UTC(y, 11, 17) - o * 864e5;
-  const env = { ...process.env, DATA: `${c}usdt_1h3y.bin`, BARMIN: '60', TFS: TF, SET: 'dom', TEST_START: iso(A), TEST_END: iso(B), DATA_FROM: iso(A - 397 * 864e5), OUT: 'tmp_dom.json' };
+  const env = { ...process.env, DATA: `${c}usdt_1h3y.bin`, BARMIN: '60', TFS: TF, SET: process.env.SET || 'dom', TEST_START: iso(A), TEST_END: iso(B), DATA_FROM: iso(A - 397 * 864e5), OUT: 'tmp_dom.json' };
   delete env.PROF;
   execFileSync('node', ['learnsim.mjs'], { env, cwd: new URL('.', import.meta.url), stdio: 'ignore' });
   for (const r of JSON.parse(readFileSync(new URL('./tmp_dom.json', import.meta.url)))) (rows[r.name] ??= []).push({ ...r, c, y });

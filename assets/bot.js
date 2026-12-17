@@ -409,7 +409,7 @@
   }
   function pushEquity(t) {
     S.equity.push([t, value(), bhValue()]);
-    const cap = S.mode === 'learn' ? 20000 : 3000;
+    const cap = S.mode === 'learn' ? 60000 : 3000; // 6 yıllık saatlik mum ~53 bin
     if (S.equity.length > cap) S.equity.splice(0, S.equity.length - cap);
   }
 
@@ -482,7 +482,7 @@
     }, delay);
   }
 
-  /* ---------- Öğrenen bot (1 yıl önceden bugüne, geleceği bilmeden) ----------
+  /* ---------- Öğrenen bot (1–5 yıl önceden bugüne, geleceği bilmeden) ----------
    * Dokuz "uzman" her mumda pozisyon önerir: 5 kural stratejisi, 2 Kaufman stratejisi
    * (KAMA + gürültü filtresi, EMA + ER filtresi), çevrimiçi lojistik regresyon (ML) ve
    * hiçbir şey çalışmazken seçilebilen "Nakit". Bot her uzmanın GERÇEKLEŞEN getirisini
@@ -530,7 +530,7 @@
   const TF_LABEL = { '1h': '1 saat', '4h': '4 saat', '8h': '8 saat', '12h': '12 saat', '1d': '1 gün' };
   const NFEAT = 11; // en çok; günlük profil ilk 8 özelliği kullanır
   const PROFILES = {
-    crypto: { name: 'Kripto profili', gate: true, kaufFeat: true, costLabel: true, dailyTrend: true, hold: false, buyAt: 0.55, sellAt: 0.45 },
+    crypto: { name: 'Kripto profili', gate: true, kaufFeat: true, costLabel: true, dailyTrend: true, supertrend: true, hold: false, buyAt: 0.55, sellAt: 0.45 },
     // Günlük: "varsayılan yatırımda" — Al ve tut uzmanı, alım %50, satış ancak oy %20'ye inince
     // (3 yılda 14 varlık: ort. +%38 → +%71, yükselişin yakalanan payı %43 → %73)
     daily: { name: 'Günlük piyasa profili', gate: false, kaufFeat: false, costLabel: false, hold: true, buyAt: 0.5, sellAt: 0.2 },
@@ -606,11 +606,11 @@
   async function klinesRange(sym, interval, fromMs) {
     const out = [];
     let t = fromMs;
-    for (let guard = 0; guard < 40; guard++) {
+    for (let guard = 0; guard < 100; guard++) { // 5 yıl + ön eğitim, 1 saatlik mumda ~53 sayfa
       const r = await fetch(`${BN_REST}/klines?symbol=${sym}&interval=${interval}&startTime=${t}&limit=1000`);
       if (!r.ok) throw new Error(`Binance HTTP ${r.status}`);
       const rows = await r.json();
-      for (const k of rows) out.push([k[0], +k[4], k[6]]);
+      for (const k of rows) out.push([k[0], +k[4], k[6], +k[2], +k[3]]); // açılış zamanı, kapanış, kapanış zamanı, yüksek, düşük
       if (rows.length < 1000) break;
       t = rows[rows.length - 1][0] + 1;
     }
@@ -634,25 +634,77 @@
     return out;
   }
 
+  // Hisse/endeks/döviz geçmişi: önce 7 yıllık uzun dosya, yoksa markets.json'daki 2 yıl
+  async function stockHist(it) {
+    const long = await PP.longHist(it.key);
+    S.longOk = !!long;
+    return long ? long.hist.slice() : it.hist.slice();
+  }
+
+  /**
+   * Supertrend(10, 3): ATR (Wilder) bantları; yön yukarıyken 1. Kripto profilinde yalnızca yeni alımı
+   * engelleyen bir giriş filtresi: 3 yıllık testte 60 denemenin 11'inde sonucu iyileştirdi, hiçbirinde
+   * kötüleştirmedi (analysis/xrp/RAPOR.md bölüm 13). hl: her mum için [yüksek, düşük].
+   */
+  function supertrendUp(close, hl, per = 10, mult = 3) {
+    const n = close.length;
+    const out = new Uint8Array(n).fill(1);
+    let atr = NaN;
+    let up = NaN;
+    let dn = NaN;
+    let tr0 = 0;
+    let dir = 1;
+    for (let i = 1; i < n; i++) {
+      const [H, Lo] = hl[i];
+      const tr = Math.max(H - Lo, Math.abs(H - close[i - 1]), Math.abs(Lo - close[i - 1]));
+      if (i <= per) {
+        tr0 += tr;
+        if (i < per) continue;
+        atr = tr0 / per;
+      } else atr = (atr * (per - 1) + tr) / per;
+      const mid = (H + Lo) / 2;
+      const bu = mid + mult * atr;
+      const bl = mid - mult * atr;
+      up = Number.isNaN(up) || bu < up || close[i - 1] > up ? bu : up;
+      dn = Number.isNaN(dn) || bl > dn || close[i - 1] < dn ? bl : dn;
+      dir = dir === 1 ? (close[i] < dn ? -1 : 1) : (close[i] > up ? 1 : -1);
+      out[i] = dir > 0 ? 1 : 0;
+    }
+    return out;
+  }
+
   async function prepareLearn() {
     let data;
     let dailyRows = null;
+    let hl = null;
     if (S.item.kind === 'crypto') {
       S.barMin = LEARN_TF_MIN[S.learnTf] || 480;
-      const rows = await klinesRange(S.symbol, S.learnTf, Date.now() - 730 * 864e5 - (WARMUP + 5) * S.barMin * 60e3);
+      const rows = await klinesRange(S.symbol, S.learnTf, Date.now() - (S.years + 1) * 365 * 864e5 - (WARMUP + 5) * S.barMin * 60e3);
       const now = Date.now();
-      data = rows.filter((k) => k[2] < now).map((k) => [k[0], k[1]]); // yalnızca kapanmış mumlar
+      const closed = rows.filter((k) => k[2] < now); // yalnızca kapanmış mumlar
+      data = closed.map((k) => [k[0], k[1]]);
+      hl = closed.map((k) => [k[3], k[4]]);
       data.push([now, S.item.price || last(data)[1]]); // son nokta: güncel fiyat
+      hl.push([last(data)[1], last(data)[1]]);
       // Günlük trend onayı için günlük mumlar (50 günlük ortalama + ısınma)
-      dailyRows = (await klinesRange(S.symbol, '1d', Date.now() - 800 * 864e5)).filter((k) => k[2] < now);
+      dailyRows = (await klinesRange(S.symbol, '1d', Date.now() - ((S.years + 1) * 365 + 80) * 864e5)).filter((k) => k[2] < now);
     } else {
       S.barMin = 1440;
       S.learnTf = '1d';
-      data = S.item.hist.slice();
+      data = await stockHist(S.item);
     }
-    const oneYearAgo = Date.now() - 365 * 864e5;
-    let startIdx = data.findIndex((p) => p[0] >= oneYearAgo);
+    const startAt = Date.now() - S.years * 365 * 864e5;
+    let startIdx = data.findIndex((p) => p[0] >= startAt);
     if (startIdx < 0) throw new Error('Yeterli veri yok.');
+    // Ön eğitim en çok 1 yıl (+ gösterge ısınması): daha eski veriyi at
+    const preFrom = startAt - 365 * 864e5;
+    const keep = Math.max(0, Math.min(startIdx, data.findIndex((p) => p[0] >= preFrom)) - WARMUP);
+    if (keep > 0) {
+      data = data.slice(keep);
+      if (hl) hl = hl.slice(keep);
+      startIdx -= keep;
+    }
+    S.shortTest = data[startIdx][0] - startAt > 20 * 864e5; // veri istenen tarihten geç başlıyor
     const minStart = WARMUP + 5;
     S.limitedPretrain = startIdx < 120;
     if (startIdx < minStart) startIdx = minStart;
@@ -660,6 +712,7 @@
       // Ön eğitim kapalı: yalnızca göstergelerin ısınması için gereken kadar geçmiş
       const cut = Math.max(0, startIdx - WARMUP - 1);
       data = data.slice(cut);
+      if (hl) hl = hl.slice(cut);
       startIdx -= cut;
     }
     if (data.length - startIdx < 20) throw new Error('Bu varlık için yeterli geçmiş veri yok.');
@@ -672,6 +725,7 @@
     S.L = {
       startIdx,
       dUp: profile.dailyTrend && dailyRows ? dailyTrendUp(data, dailyRows, S.barMin) : null,
+      stUp: profile.supertrend && hl ? supertrendUp(data.map((p) => p[1]), hl) : null,
       profile,
       nf,
       pre: precomputeLearn(data.map((p) => p[1])),
@@ -755,8 +809,9 @@
     const kama = P.k20[i];
     L.gate = !L.profile.gate || (er > LEARN.erGate && c > kama);
     L.dailyOk = !L.dUp || L.dUp[i] === 1; // yalnızca yeni alımı engeller; çıkışı etkilemez
+    L.stOk = !L.stUp || L.stUp[i] === 1; // Supertrend: yalnızca yeni alımı engeller
 
-    // 4) İşlem (yalnızca 1 yıl önceki başlangıçtan itibaren)
+    // 4) İşlem (yalnızca seçilen süre kadar önceki başlangıçtan itibaren)
     if (trading) {
       if (!L.tradeStarted) {
         L.tradeStarted = true;
@@ -774,7 +829,7 @@
       let text;
       let tone = null;
       if (vote < L.profile.buyAt) S.armed = true;
-      if (S.qty === 0 && vote >= L.profile.buyAt && S.armed && L.gate && L.dailyOk) {
+      if (S.qty === 0 && vote >= L.profile.buyAt && S.armed && L.gate && L.dailyOk && L.stOk) {
         buy(c, t, `${voteTxt} (en güvendikleri: ${backers})${L.profile.gate ? `; rejim kapısı açık: ${gateTxt}` : ''}`);
         text = `ALDI: ${voteTxt}${L.profile.gate ? ', Kaufman rejim kapısı açık' : ''}`; tone = 'up';
       } else if (S.qty > 0 && vote <= L.profile.sellAt) {
@@ -787,6 +842,8 @@
         text = `Uzmanlar al diyor (${voteTxt}) ama rejim kapısı kapalı: ${gateTxt}`;
       } else if (S.qty === 0 && vote >= L.profile.buyAt && !L.dailyOk) {
         text = `Uzmanlar al diyor (${voteTxt}) ama günlük trend aşağı: günlük kapanış 50 günlük ortalamanın altında`;
+      } else if (S.qty === 0 && vote >= L.profile.buyAt && !L.stOk) {
+        text = `Uzmanlar al diyor (${voteTxt}) ama Supertrend(10,3) aşağı yönde`;
       } else {
         text = S.qty > 0 ? `Pozisyonda kalıyor: ${voteTxt}` : `Nakitte bekliyor: ${voteTxt}`;
       }
@@ -796,6 +853,7 @@
         tone,
         chips: (L.profile.gate ? [{ label: 'Rejim kapısı', value: `${L.gate ? 'Açık' : 'Kapalı'} · ER ${er == null ? '—' : nf(2).format(er)}`, tone: L.gate ? 'up' : 'down' }] : [])
           .concat(L.dUp ? [{ label: 'Günlük trend', value: L.dailyOk ? 'Yukarı' : 'Aşağı', tone: L.dailyOk ? 'up' : 'down' }] : [])
+          .concat(L.stUp ? [{ label: 'Supertrend (10,3)', value: L.stOk ? 'Yukarı' : 'Aşağı', tone: L.stOk ? 'up' : 'down' }] : [])
           .concat(EXPERTS.map((e) => ({
             label: e.id === 'ml' ? `ML (olasılık %${nf(0).format(p * 100)})` : e.name,
             value: `${L.pos[e.id] ? '▲ Al' : '■ Nakit'} · %${nf(0).format(L.weights[e.id] * 100)}`,
@@ -810,7 +868,7 @@
 
   function startLearn() {
     const instant = S.speed === 0;
-    const perTick = instant ? 40 : Math.max(1, Math.round(S.speed / 30));
+    const perTick = instant ? Math.max(40, Math.round(S.data.length / 250)) : Math.max(1, Math.round(S.speed / 30));
     const delay = instant ? 0 : Math.max(16, 1000 / Math.min(S.speed, 30));
     replayTimer = setInterval(() => {
       // Ön eğitim (işlem yok) 10 kat hızlı geçer
@@ -836,7 +894,13 @@
       best: best.name,
       bestValue: L.exEq[best.id],
     };
-    finish(`Tamamlandı: 1 yıl önce başlasaydı bugün ${money(v)} olurdu (${pctFmt(S.summary.pct)}).`);
+    finish(`Tamamlandı: ${PP.dtDate.format(S.firstT)} tarihinde başlasaydı bugün ${money(v)} olurdu (${pctFmt(S.summary.pct)}${S.years > 1 ? `; yıllık ortalama ${pctFmt(annualized(S.summary.pct, S.firstT))}` : ''}).`);
+  }
+
+  // Toplam getiriden (%) yıllık bileşik ortalama (%)
+  function annualized(pct, fromT) {
+    const yrs = Math.max(1 / 365, (Date.now() - fromT) / (365.25 * 864e5));
+    return ((1 + pct / 100) ** (1 / yrs) - 1) * 100;
   }
 
   function maxDrawdown() {
@@ -863,6 +927,9 @@
           h('span', { class: diff >= 0 ? 'up' : 'down', text: `${diff >= 0 ? '+' : '−'}${money(Math.abs(diff))} (${pctFmt(sm.pct)})` })),
         h('ul', { class: 'sum-list' },
           h('li', null, 'Al ve tut: ', h('strong', { text: `${money(sm.bh)} (${pctFmt(sm.bhPct)})` })),
+          S.years > 1 ? h('li', null, 'Yıllık ortalama (bileşik): ', h('strong', { text: `bot ${pctFmt(annualized(sm.pct, sm.from))} · al ve tut ${pctFmt(annualized(sm.bhPct, sm.from))}` })) : null,
+          S.shortTest ? h('li', null, h('span', { class: 'muted', text: 'Bu varlığın verisi istenen süreden daha kısa; test, verinin başladığı tarihten itibaren yapıldı.' })) : null,
+          S.longOk === false ? h('li', null, h('span', { class: 'muted', text: 'Uzun geçmiş dosyası yüklenemedi; son 2 yıllık veri kullanıldı.' })) : null,
           h('li', null, 'En iyi tek strateji (sonradan bakınca): ', h('strong', { text: `${sm.best}: ${money(sm.bestValue)}` })),
           h('li', null, 'En büyük düşüş (maks. geri çekilme): ', h('strong', { text: pctFmt(maxDrawdown()) })),
           h('li', null, 'Model isabeti (işlem döneminde yön tahmini): ', h('strong', { text: L.tTotal ? `%${nf(1).format((L.tHits / L.tTotal) * 100)} (${L.tHits}/${L.tTotal})` : '—' }))),
@@ -929,7 +996,7 @@
     for (let i = 0; i < nX; i++) {
       const t = x0 + ((x1 - x0) * i) / (nX - 1);
       const tx = sv('text', { x: X(t), y: H - 6, class: 'axis', 'text-anchor': i === 0 ? 'start' : i === nX - 1 ? 'end' : 'middle' });
-      tx.textContent = PP.dtDay.format(t);
+      tx.textContent = (x1 - x0 > 400 * 864e5 ? DT_MONTH_YEAR : PP.dtDay).format(t);
       svg.append(tx);
     }
     const xh = sv('line', { y1: pad.t, y2: H - pad.b, class: 'xh', visibility: 'hidden' });
@@ -974,6 +1041,7 @@
       tp: Math.max(0, num('#botTP', 0)) / 100,
       pretrain: $('#botPretrain').checked,
       learnTf: $('#botLearnTf').value,
+      years: +$('#botYears').value || 1,
     };
   }
 
@@ -1030,7 +1098,14 @@
         await prepareLearn();
         startLearn();
       } else {
-        const data = f.item.kind === 'crypto' ? await PP.klines(S.symbol, '1h', 1000) : f.item.hist.slice();
+        let data;
+        if (f.item.kind === 'crypto') data = await PP.klines(S.symbol, '1h', 1000);
+        else {
+          // Seçilen süre + göstergelerin ısınması kadar günlük kapanış
+          const all = await stockHist(f.item);
+          const from = all.findIndex((p) => p[0] >= Date.now() - S.years * 365 * 864e5);
+          data = all.slice(Math.max(0, (from < 0 ? 0 : from) - WARMUP));
+        }
         if (data.length < WARMUP + 5) throw new Error('Bu varlık için yeterli geçmiş veri yok.');
         S.data = data;
         for (let i = 0; i < WARMUP; i++) pushBar(data[i][0], data[i][1]);
@@ -1129,15 +1204,17 @@
     $('#botSpeedField').hidden = mode === 'live';
     $('#botPretrainField').hidden = mode !== 'learn';
     $('#botLearnTfField').hidden = !(mode === 'learn' && isCrypto);
+    $('#botYearsField').hidden = !(mode === 'learn' || (mode === 'replay' && !isCrypto));
+    const yrs = +$('#botYears').value || 1;
     $('#botStrategyField').hidden = mode === 'learn';
     $('#botStratDesc').hidden = mode === 'learn';
     $('#botModeHint').textContent = mode === 'learn'
-      ? `1 yıl önceki güne gider ve bugüne kadar ${isCrypto ? 'mum mum' : 'gün gün'} ilerler; hiçbir an geleceği görmez. 7 strateji (2'si Kaufman), kendi kendine öğrenen bir ML modeli ve ${isCrypto ? '"Nakit"' : '"Al ve tut"'} seçeneğini uzman olarak dinler, her birinin gerçekleşen başarısına göre güvenini günceller ve ağırlıklı oylamayla alıp satar. ${isCrypto ? 'Kriptoda alımlar ayrıca Kaufman rejim kapısından (ER > 0,4 ve fiyat KAMA üstünde) ve günlük trend onayından (günlük kapanış 50 günlük ortalamanın üstünde) geçer.' : 'Bu varlıkta günlük mumlar kullanılır. Bot "varsayılan olarak yatırımda" çalışır: oy %50\'yi geçince alır, ancak oy %20\'ye inince satar; böylece yükselen hisselerde trendin dışında kalmaz.'} Sonunda bugün ne kadar kazanmış olacağını hesaplar.`
+      ? `${yrs} yıl önceki güne gider ve bugüne kadar ${isCrypto ? 'mum mum' : 'gün gün'} ilerler; hiçbir an geleceği görmez. 7 strateji (2'si Kaufman), kendi kendine öğrenen bir ML modeli ve ${isCrypto ? '"Nakit"' : '"Al ve tut"'} seçeneğini uzman olarak dinler, her birinin gerçekleşen başarısına göre güvenini günceller ve ağırlıklı oylamayla alıp satar. ${isCrypto ? 'Kriptoda alımlar ayrıca Kaufman rejim kapısından (ER > 0,4 ve fiyat KAMA üstünde) , günlük trend onayından (günlük kapanış 50 günlük ortalamanın üstünde) ve Supertrend(10,3) onayından geçer.' : 'Bu varlıkta günlük mumlar kullanılır. Bot "varsayılan olarak yatırımda" çalışır: oy %50\'yi geçince alır, ancak oy %20\'ye inince satar; böylece yükselen hisselerde trendin dışında kalmaz.'} Sonunda bugün ne kadar kazanmış olacağını hesaplar.`
       : mode === 'live'
       ? 'Gerçek zamanlı Binance fiyatlarıyla çalışır; her mum kapanışında analiz yapıp karar verir. Siz durdurana kadar devam eder; sayfa yenilense de kaldığı yerden sürer.'
       : isCrypto
         ? 'Son ~41 günün saatlik mumlarını hızlandırılmış oynatır; son mumda bugünkü fiyata ulaşır.'
-        : 'Son 1 yılın günlük kapanışlarını hızlandırılmış oynatır; son günde bugünkü fiyata ulaşır. (Canlı mod yalnızca kripto paralarda: borsa verisi 15 dakikada bir güncellenir.)';
+        : `Son ${yrs} yılın günlük kapanışlarını hızlandırılmış oynatır; son günde bugünkü fiyata ulaşır. (Canlı mod yalnızca kripto paralarda: borsa verisi 15 dakikada bir güncellenir.)`;
     const cur = currencyOf(it);
     $('#botCurLabel').textContent = `(${cur})`;
     if (!capitalTouched) $('#botCapital').value = cur === 'TRY' ? 100000 : 10000;
@@ -1218,7 +1295,7 @@
   function renderStatus() {
     const el = $('#botStatus');
     if (!S) { el.replaceChildren(); return; }
-    const strat = S.mode === 'learn' ? `Öğrenen bot (9 uzman${S.L && S.L.profile.gate ? ' + Kaufman rejim kapısı' : ''}${S.L && S.L.dUp ? ' + günlük trend' : ''})` : STRATEGIES[S.strategy].name;
+    const strat = S.mode === 'learn' ? `Öğrenen bot (9 uzman${S.L && S.L.profile.gate ? ' + Kaufman rejim kapısı' : ''}${S.L && S.L.dUp ? ' + günlük trend' : ''}${S.L && S.L.stUp ? ' + Supertrend' : ''})` : STRATEGIES[S.strategy].name;
     let text;
     let cls;
     if (S.running && S.mode === 'live') {
@@ -1321,6 +1398,7 @@
   }
 
   // Tek eksenli çizgi grafiği: artı imleç + tüm serileri listeleyen ipucu + al/sat işaretleri
+  const DT_MONTH_YEAR = new Intl.DateTimeFormat('tr-TR', { month: 'short', year: 'numeric' }); // çok yıllı grafiklerin ekseni
   function lineChart(box, { series, markers = [], fmt, baseline, startT, intraday }) {
     const pts0 = series[0].pts;
     if (!pts0.length) { box.replaceChildren(); return; }
@@ -1350,7 +1428,7 @@
       svg.append(tx);
     }
     const span = x1 - x0;
-    const fx = (t) => (span <= 2 * 864e5 ? PP.dtTime.format(t) : PP.dtDay.format(t));
+    const fx = (t) => (span <= 2 * 864e5 ? PP.dtTime.format(t) : span > 400 * 864e5 ? DT_MONTH_YEAR.format(t) : PP.dtDay.format(t));
     const nX = W < 460 ? 3 : 5;
     for (let i = 0; i < nX; i++) {
       const t = x0 + (span * i) / (nX - 1);
@@ -1424,6 +1502,7 @@
     $('#botReset').addEventListener('click', reset);
     $('#botAsset').addEventListener('change', syncMode);
     $('#botStrategy').addEventListener('change', syncMode);
+    $('#botYears').addEventListener('change', syncMode);
     document.querySelectorAll('input[name="botMode"]').forEach((r) => r.addEventListener('change', syncMode));
     $('#botCapital').addEventListener('input', () => { capitalTouched = true; });
     document.addEventListener('keydown', (e) => {

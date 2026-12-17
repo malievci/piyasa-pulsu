@@ -2,14 +2,17 @@
 """
 Piyasa Pulsu — veri toplayıcı.
 
-Yahoo Finance'in herkese açık grafik uç noktasından 2 yıllık günlük kapanış verilerini
-çeker ve sitenin okuduğu data/markets.json dosyasını üretir. Yalnızca Python
-standart kütüphanesini kullanır; ek paket gerekmez.
+Yahoo Finance'in herkese açık grafik uç noktasından günlük kapanış verilerini çeker:
+  - data/markets.json: sayfanın açılışta okuduğu özet (son 2 yıl)
+  - data/hist/<sembol>.json: geri testler için uzun geçmiş (son 7 yıl: 5 yıllık test +
+    1 yıl ön eğitim + gösterge ısınması). Sayfa bunu yalnızca geri test başlatılınca yükler.
+Yalnızca Python standart kütüphanesini kullanır; ek paket gerekmez.
 
 Ortam değişkenleri:
   PREVIOUS_DATA_URL  Yayındaki markets.json adresi. Bir sembol bu çalıştırmada
                      çekilemezse son bilinen değeri buradan alınır (isteğe bağlı).
-  OUTPUT             Çıktı yolu (varsayılan: data/markets.json)
+  OUTPUT             Çıktı yolu (varsayılan: data/markets.json); uzun geçmiş
+                     aynı klasörün hist/ alt klasörüne yazılır.
 """
 from __future__ import annotations
 
@@ -26,6 +29,8 @@ from datetime import datetime, timezone
 # kısa bir istemci adı sorunsuz çalışıyor.
 UA = "Mozilla/5.0 (compatible; piyasa-pulsu/1.0)"
 TROY_OUNCE_G = 31.1034768
+SHORT_DAYS = 731      # markets.json: son 2 yıl
+LONG_DAYS = 7 * 366   # data/hist: son 7 yıl
 
 # (grup kimliği, başlık, [(sembol, ad, birim)])
 # Birim: fiyatın yanında gösterilecek para birimi işareti; endeks ve paritelerde boş.
@@ -121,7 +126,7 @@ def fetch_chart(symbol: str) -> dict | None:
     for host in ("query1", "query2"):
         url = (
             f"https://{host}.finance.yahoo.com/v8/finance/chart/{q}"
-            "?range=2y&interval=1d&includePrePost=false"
+            "?range=10y&interval=1d&includePrePost=false"
         )
         for attempt in range(3):
             try:
@@ -182,7 +187,8 @@ def parse(symbol: str, res: dict) -> dict | None:
         hist.append([mtime, float(price)])
         vol.append(int(meta.get("regularMarketVolume") or 0))
 
-    values = [c for _, c in hist]
+    year_ago = mtime - 365 * 86400
+    values = [c for t, c in hist if t >= year_ago] or [float(price)]
     return {
         "price": rnd(float(price)),
         "prev": rnd(float(prev)) if prev is not None else None,
@@ -232,7 +238,8 @@ def derive(base: dict, fx: dict) -> dict:
     )
     if hist:
         hist[-1][1] = rnd(price)
-    values = [v for _, v in hist] or [price]
+    year_ago = time.time() - 365 * 86400
+    values = [v for t, v in hist if t >= year_ago] or [price]
     return {
         "price": rnd(price),
         "prev": rnd(prev),
@@ -246,6 +253,36 @@ def derive(base: dict, fx: dict) -> dict:
         "time": max(base["time"], fx["time"]),
         "hist": hist,
     }
+
+
+def hist_file(symbol: str) -> str:
+    """Uzun geçmiş dosyasının adı (sayfadaki histFile() ile aynı kural)."""
+    return "".join(ch if ch.isalnum() else "_" for ch in symbol) + ".json"
+
+
+def trimmed(data: dict, days: int) -> dict:
+    """Geçmişi son `days` güne indirir (hacim dizisi de aynı hizada kesilir)."""
+    hist = data.get("hist") or []
+    cut = time.time() - days * 86400
+    k = next((i for i, (t, _) in enumerate(hist) if t >= cut), len(hist))
+    out = {**data, "hist": hist[k:]}
+    if data.get("vol") is not None:
+        out["vol"] = data["vol"][k:]
+    return out
+
+
+def previous_hist(symbol: str) -> dict | None:
+    """Bu çalıştırmada çekilemeyen sembolün yayındaki uzun geçmişi."""
+    url = os.environ.get("PREVIOUS_DATA_URL", "").strip()
+    if not url:
+        return None
+    base = url.rsplit("/", 1)[0]
+    try:
+        req = urllib.request.Request(f"{base}/hist/{hist_file(symbol)}", headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)
+    except Exception:
+        return None
 
 
 def load_previous() -> dict:
@@ -295,6 +332,27 @@ def main() -> int:
     if ok == 0:
         print("Hiçbir sembol alınamadı; yayındaki veri korunuyor.", file=sys.stderr)
         return 1
+
+    # Uzun geçmiş dosyaları (geri testler için) ve markets.json için kısaltılmış kopya
+    hist_dir = os.path.join(os.path.dirname(out_path) or ".", "hist")
+    os.makedirs(hist_dir, exist_ok=True)
+    all_syms = [s for _, _, items in GROUPS for s, _, _ in items]
+    long_ok = 0
+    for sym in all_syms:
+        if sym in fetched:
+            long = trimmed(fetched[sym], LONG_DAYS)
+            doc_h = {"symbol": sym, "hist": long["hist"]}
+            if long.get("vol") is not None and any(long["vol"]):
+                doc_h["vol"] = long["vol"]
+            fetched[sym] = trimmed(fetched[sym], SHORT_DAYS)
+        else:
+            doc_h = previous_hist(sym)
+            if doc_h is None:
+                continue
+        with open(os.path.join(hist_dir, hist_file(sym)), "w", encoding="utf-8") as f:
+            json.dump(doc_h, f, ensure_ascii=False, separators=(",", ":"))
+        long_ok += 1
+    print(f"Uzun geçmiş: {long_ok}/{len(all_syms)} dosya -> {hist_dir}")
 
     groups = []
     stale = 0

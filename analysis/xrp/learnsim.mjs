@@ -4,6 +4,7 @@ import * as Lb from './lib.mjs';
 import { fibPos, fibFeat, swings } from './fib.mjs';
 import { btcFilter, htfFilter, annVol } from './mtf.mjs';
 import { mktFilter, and } from './cryptomkt.mjs';
+import { supertrend } from './supertrend.mjs';
 const { FEE, TEST_START, MID, END, resample, sma, ema, rsi, rollStd, er, kama, stateful, idxAt } = Lb;
 
 /* ---- Sayfadaki 5 kural uzmanı (bot.js ile aynı mantık) ---- */
@@ -158,7 +159,23 @@ const PC = { ...G, erGate: 0.4 };
 const d50 = (d) => htfFilter(d, 1440, 'sma50');
 const IS_BTC = /btc/i.test(process.env.DATA || '');
 const dom = (d, k = 'sma50') => mktFilter(d, IS_BTC ? 'domUp' : 'domDown', k); // alt için dominans düşüşü, BTC için yükselişi
-const VARIANTS = (process.env.SET === 'dom') ? [
+// Supertrend (yalnızca kapanmış mumlar; yön 1 = yukarı)
+const stPos = (d, per = 10, m = 3) => Uint8Array.from(supertrend(d.H, d.L, d.C, per, m), (x) => (x > 0 ? 1 : 0));
+const VARIANTS = (process.env.SET === 'st') ? (process.env.PROF === 'daily' ? [
+  ['Sayfa günlük profili', PD],
+  ['+ Supertrend(10,3) uzmanı', { ...PD, extra: (d) => [['st', stPos(d)]] }],
+  ['+ Supertrend(20,3) uzmanı', { ...PD, extra: (d) => [['st', stPos(d, 20, 3)]] }],
+  ['+ Supertrend(10,3) çıkışı', { ...PD, exitF: (d) => stPos(d) }],
+  ['+ Supertrend(20,4) çıkışı', { ...PD, exitF: (d) => stPos(d, 20, 4) }],
+] : [
+  ['Sayfa kripto profili', { ...PC, filt: d50 }],
+  ['+ Supertrend(10,3) uzmanı', { ...PC, filt: d50, extra: (d) => [['st', stPos(d)]] }],
+  ['+ Supertrend(10,3) giriş filtresi', { ...PC, filt: (d) => and(d50(d), stPos(d)) }],
+  ['+ Supertrend(10,3) çıkışı', { ...PC, filt: d50, exitF: (d) => stPos(d) }],
+  ['+ ST(10,3) uzmanı + çıkışı', { ...PC, filt: d50, extra: (d) => [['st', stPos(d)]], exitF: (d) => stPos(d) }],
+  ['+ ST(10,3) uzmanı, Kaufman kapısı yerine ST kapısı', { ...G, filt: (d) => and(d50(d), stPos(d)), extra: (d) => [['st', stPos(d)]] }],
+  ['Yalnızca ST kapısı (Kaufman kapısı yok)', { ...G, filt: (d) => and(d50(d), stPos(d)) }],
+]) : (process.env.SET === 'dom') ? [
   ['Sayfa kripto profili', { ...PC, filt: d50 }],
   ['+ Altcoin piyasası yükselişte (giriş)', { ...PC, filt: (d) => and(d50(d), mktFilter(d, 'alt')) }],
   ['+ Dominans uygun (giriş)', { ...PC, filt: (d) => and(d50(d), dom(d)) }],

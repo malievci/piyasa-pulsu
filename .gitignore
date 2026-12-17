@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# Geri testler için uzun geçmiş: Actions her yayında üretir (scripts/fetch_markets.py)
+data/hist/

@@ -120,10 +120,18 @@
             <div class="seg" role="radiogroup" aria-label="Mod">
               <label><input type="radio" name="botMode" value="live" checked><span>Canlı</span></label>
               <label><input type="radio" name="botMode" value="replay"><span>Geri test</span></label>
-              <label><input type="radio" name="botMode" value="learn"><span>Öğrenen (1 yıl)</span></label>
+              <label><input type="radio" name="botMode" value="learn"><span>Öğrenen</span></label>
             </div>
           </div>
           <p class="hint" id="botModeHint"></p>
+          <label class="field" id="botYearsField" hidden><span>Test süresi (bugünden geriye)</span>
+            <select id="botYears">
+              <option value="1" selected>Son 1 yıl</option>
+              <option value="2">Son 2 yıl</option>
+              <option value="3">Son 3 yıl</option>
+              <option value="5">Son 5 yıl</option>
+            </select>
+          </label>
           <label class="check" id="botPretrainField" hidden>
             <input type="checkbox" id="botPretrain" checked>
             <span>Ön eğitim: işleme başlamadan önceki yılın verisiyle (yine geleceği görmeden) öğrensin</span>
@@ -217,7 +225,7 @@
     <section class="card bot" id="rot" aria-labelledby="rotTitle">
       <div class="bot-head">
         <h2 id="rotTitle">Rotasyon <span class="badge">Geri test · sanal para</span></h2>
-        <p class="muted">Tek bir hissenin al-sat zamanını tahmin etmek yerine, seçtiğiniz hisseler arasında son aylarda en güçlü olanları tutar ve onlar zayıfladığında daha güçlü olana geçer. Kriptoda BTC dominansına bakarak altcoinler, BTC ve nakit arasında geçiş yapar. Yalnızca alım yapar, açığa satış yoktur. Son bir yılda ne kazanırdı, aynı hisseleri eşit ağırlıkla alıp tutmakla karşılaştırır ve bugün hangi hisseleri tutacağını gösterir.</p>
+        <p class="muted">Tek bir hissenin al-sat zamanını tahmin etmek yerine, seçtiğiniz hisseler arasında son aylarda en güçlü olanları tutar ve onlar zayıfladığında daha güçlü olana geçer. Kriptoda BTC dominansına bakarak altcoinler, BTC ve nakit arasında geçiş yapar. Yalnızca alım yapar, açığa satış yoktur. Son 1–5 yılda ne kazanırdı, aynı hisseleri eşit ağırlıkla alıp tutmakla karşılaştırır ve bugün hangi hisseleri tutacağını gösterir.</p>
       </div>
       <div class="bot-grid">
         <form class="bot-form" id="rotForm" novalidate>
@@ -251,6 +259,14 @@
               </select>
             </label>
           </div>
+          <label class="field"><span>Test süresi (bugünden geriye)</span>
+            <select id="rotYears">
+              <option value="1" selected>Son 1 yıl</option>
+              <option value="2">Son 2 yıl</option>
+              <option value="3">Son 3 yıl</option>
+              <option value="5">Son 5 yıl</option>
+            </select>
+          </label>
           <div class="field-row two">
             <label class="field"><span>Sermaye <em id="rotCurLabel">(TRY)</em></span><input id="rotCapital" type="number" min="1" step="any" value="100000" inputmode="decimal"></label>
             <label class="field"><span>Komisyon %</span><input id="rotFee" type="number" min="0" max="5" step="0.01" value="0.1"></label>
@@ -259,7 +275,7 @@
           <label class="check" data-stock><input type="checkbox" id="rotVol"><span><strong>Hacim onayı:</strong> Güçlü hisseler arasından önce hacmi de destekleyenleri (OBV yükselen) seç. Testte ABD'de yardımcı oldu, BIST'te getiriyi düşürdü.</span></label>
           <p class="error-msg" id="rotMsg" role="alert" hidden></p>
           <div class="bot-actions">
-            <button type="submit" class="btn primary" id="rotRun">▶ Son 1 yılı test et</button>
+            <button type="submit" class="btn primary" id="rotRun">▶ Testi başlat</button>
           </div>
           <p class="hint" data-crypto hidden>Gerçek dominans geçmişi ücretsiz kaynaklarda olmadığından karar, altcoinlerin BTC'ye göre gücünden hesaplanan bir vekille verilir; bugünkü gerçek dominans bilgi olarak gösterilir. Geçmiş performans gelecekteki sonuçları göstermez.</p>
           <p class="hint" data-stock>Tek hisse yerine 2 hisse tutmak sonucu çok daha az şansa bağlı kılar; 1 hisse en yüksek getiriyi verebilir ama düşüşleri de en derindir. Geçmiş performans gelecekteki sonuçları göstermez.</p>
@@ -286,7 +302,7 @@
             <h4>Bugünkü sıralama</h4>
             <div class="table-wrap">
               <table class="xtable rtable">
-                <thead><tr><th>Varlık</th><th class="num">Güç (dönem getirisi)</th><th title="Bugünkü sıralamaya göre bir sonraki dengelemede yapılacak işlem">Sıradaki işlem</th><th>Sinyaller</th><th class="num">Tutulduğu süre</th><th class="num">Yılın getirisi</th></tr></thead>
+                <thead><tr><th>Varlık</th><th class="num">Güç (dönem getirisi)</th><th title="Bugünkü sıralamaya göre bir sonraki dengelemede yapılacak işlem">Sıradaki işlem</th><th>Sinyaller</th><th class="num">Tutulduğu süre</th><th class="num">Dönem getirisi</th></tr></thead>
                 <tbody id="rotNow"></tbody>
               </table>
             </div>
@@ -308,8 +324,8 @@
     <p class="muted">Bu sayfadaki bilgiler yatırım tavsiyesi değildir.</p>
   </footer>
 
-  <script src="assets/app.js?v=14" defer></script>
-  <script src="assets/bot.js?v=14" defer></script>
-  <script src="assets/rotation.js?v=14" defer></script>
+  <script src="assets/app.js?v=16" defer></script>
+  <script src="assets/bot.js?v=16" defer></script>
+  <script src="assets/rotation.js?v=16" defer></script>
 </body>
 </html>

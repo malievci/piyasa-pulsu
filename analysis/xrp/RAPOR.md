@@ -553,6 +553,60 @@ Al-tut aynı dönemde ortalama +%32,2 (yıllar: +%173 / −%31 / −%45).
 - CoinGecko'dan bugünkü gerçek BTC dominansını bilgi olarak gösteriyor.
 - Sayfadaki son yıl (18.12.2025 – 16.12.2026): rotasyon +%7,8, BTC al-tut −%48,6, 10 coin sepeti −%48,4. En büyük düşüş −%16; BTC'de −%56.
 
+## 13. Supertrend
+
+**Gösterge:** ATR(p) (Wilder) ile bantlar, (H+L)/2 ± m×ATR. Yön yukarıyken pozisyonda, aşağı dönünce nakit; yalnızca alım.
+- Betikler: `supertrend.mjs` (tek başına), `domst.mjs` (dominans rotasyonu).
+- Öğrenen bot varyantları `learnsim.mjs` içinde `SET=st`, `domsum.mjs` ve `dipvol_learn.mjs` ile çalıştırıldı.
+
+**Tek başına, kripto** (10 coin × 3 yıl × 2 başlangıç; komisyon %0,11):
+
+| Periyot / ayar | Yıllık ort. | 2024 / 2025 / 2026 | Ort. düşüş | İşlem/yıl |
+|---|---|---|---|---|
+| Al-tut (8 saat) | +%32,3 | +%174 / −%32 / −%45 | −%54 | — |
+| 4 saat ST(20,4) | +%22,7 | +%106 / −%17 / −%21 | −%41 | 17 |
+| **8 saat ST(10,3)** | **+%38,8** | +%146 / −%22 / −%7 | −%38 | 12 |
+| 8 saat ST(14,3) | +%38,5 | +%148 / −%24 / −%8 | −%38 | 13 |
+| 1 gün ST(10,2) | +%27,5 | +%119 / −%30 / −%6 | −%39 | 8 |
+| Sayfa kripto botu (8 saat, karşılaştırma) | +%15,9 | +%39 / +%4 / +%5 | −%17 | 16 |
+
+- 8 saatte ST(10,3) yükseliş yılında botun çok üstünde, ama düşüş yıllarında zarar ediyor.
+- Düşüşü botun iki katından fazla.
+- 3 yıllık birleşik getiri: ST +%77, bot +%51. Getiri / düşüş oranı botta daha iyi.
+
+**Tek başına, hisseler** (25 hisse × 3 yıl × 4 başlangıç, günlük):
+- Tüm ayarlar yıllık +%9 ile +%12 arasında kaldı.
+- Al-tut +%25, fiyat > SMA200 +%14,1.
+- Düşüşü yalnızca −%29'dan −%23'e indirdi.
+
+**Öğrenen bota eklemek:**
+
+| Kripto (8 saat) | Yıllık ort. | Ort. düşüş | Temelden iyi / kötü (60) |
+|---|---|---|---|
+| Sayfa profili | +%15,9 | −%17,1 | — |
+| + ST(10,3) uzmanı | +%15,5 | −%17,4 | 12 / 32 |
+| **+ ST(10,3) giriş filtresi** | **+%16,4** | **−%16,9** | **11 / 0** |
+| + ST(10,3) çıkışı | +%16,0 | −%17,1 | 4 / 0 |
+| Kaufman kapısı yerine ST kapısı | +%30,3 | −%28,5 | 27 / 33 (2025: −%13) |
+
+| Hisse (günlük) | Yıllık ort. | Temelden iyi (300) |
+|---|---|---|
+| Sayfa profili | +%15,4 | — |
+| + ST(10,3) uzmanı | +%13,7 | 107 |
+| + ST(10,3) çıkışı | +%4,2 | 67 |
+| + ST(20,4) çıkışı | +%6,4 | 88 |
+
+**Dominans rotasyonunda BTC trendi olarak:**
+- SMA50 yerine ST(10,3) kullanınca 3 yılda +%120; sayfadaki SMA50 ile +%335.
+- ST(10,2) ile +%227.
+- Yalnız BTC için de SMA50 kuralı (+%126) ST(10,3)'ten (+%12) çok daha iyi.
+
+**Sonuç:**
+- Supertrend tek başına güçlü bir boğa piyasası göstergesi, ama düşüş yıllarında sık sık yanlış sinyal verip zarar ediyor.
+- Hisselerde ve dominans rotasyonunda SMA tabanlı kurallardan kötü.
+- **Kripto botuna yalnızca giriş filtresi olarak eklendi** (Supertrend aşağıdaysa yeni alım yapılmaz). Etkisi küçük (+0,5 puan) ama 60 denemenin hiçbirinde kötüleştirmedi. Bot bunun için Binance mumlarının yüksek/düşük değerlerini de alıyor.
+- Sayfadaki son yıl: XRP +%21,2, SOL +%17,2, BTC +%5,6, ETH +%3,6. Önceki ölçüm: +%21 / +%17 / +%6 / +%2.
+
 ## Sınırlar
 
 - Üç yıl ve üç rejim (güçlü yükseliş, yatay/düşüş, sert düşüş) test edildi. Yükseliş yılında kapı, al-tutun belirgin şekilde gerisinde kalıyor.
@@ -614,5 +668,11 @@ node dipvol_learn.mjs
 node domsum.mjs
 DATA=btcusdt_1h3y.bin BARMIN=60 node domrot.mjs
 DATA=btcusdt_1h3y.bin BARMIN=60 node domgrid.mjs
+
+# Supertrend
+node supertrend.mjs
+SET=st node domsum.mjs
+SET=st PROF=daily node dipvol_learn.mjs
+DATA=btcusdt_1h3y.bin BARMIN=60 node domst.mjs
 DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto SET=fib TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=B_xrp_2026.json node learnsim.mjs
 ```

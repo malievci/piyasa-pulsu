@@ -32,6 +32,9 @@
   const money = (v, unit) => (unit === '₺' ? `${nf(2).format(v)} ₺` : `${v < 0 ? '−' : ''}${unit || '$'}${nf(2).format(Math.abs(v))}`);
   const pct = (p) => PP.fmtPct(p * 100);
   const tone = (p) => (p > 0 ? 'up' : p < 0 ? 'down' : '');
+  // dönem getirisinden yıllık bileşik ortalama
+  const annual = (ret, from, to) => (1 + ret) ** (1 / Math.max(1 / 365, (to - from) / (365.25 * DAY))) - 1;
+  const yearly = (r, ret) => (r.years > 1 ? ` · yıllık ${pct(annual(ret, r.from, r.to))}` : '');
 
   /* ---------- Hesap ---------- */
   // RSI(14), Wilder
@@ -72,7 +75,7 @@
     });
   }
 
-  function simulate(items, { L, K, R, fee, capital, dip, vol }) {
+  function simulate(items, { L, K, R, fee, capital, dip, vol, years = 1 }) {
     // Ortak işlem günlerine hizala
     const maps = items.map((it) => new Map(it.hist.map(([t, v], j) => [Math.floor(t / DAY), [v, it.vol ? it.vol[j] || 0 : 0]])));
     const days = [...maps[0].keys()].filter((d) => maps.every((m) => m.has(d))).sort((a, b) => a - b);
@@ -83,9 +86,10 @@
     const hi252 = (k, i) => Math.max(...px[k].slice(Math.max(0, i - 251), i + 1));
     const n = items.length;
     const N = days.length;
-    let a = days.findIndex((d) => d * DAY >= Date.now() - 365 * DAY);
-    if (a < 0 || N - a < 20) throw new Error('Seçilen hisselerde son bir yıl için yeterli ortak veri yok.');
-    const short = a < L;
+    const want = Date.now() - years * 365 * DAY;
+    let a = days.findIndex((d) => d * DAY >= want);
+    if (a < 0 || N - a < 20) throw new Error('Seçilen hisselerde bu süre için yeterli ortak veri yok.');
+    const short = a < L || days[Math.max(a, L)] * DAY - want > 20 * DAY;
     if (short) a = L;
     if (N - a < 20) throw new Error(`${L} günlük momentum için yeterli geçmiş veri yok; daha kısa bir süre seçin.`);
     const mom = (k, i) => px[k][i] / px[k][i - L] - 1;
@@ -166,7 +170,7 @@
       dip: dip && dipOn[k][N - 1], vol: vol ? obvOn[k][N - 1] : null,
     })).sort((x, y) => y.mom - x.mom);
     return {
-      items, eqS, bhS, events, single, now, K, L, R, short, capital, dip, vol,
+      items, eqS, bhS, events, single, now, K, L, R, short, capital, dip, vol, years,
       ret: eq / capital - 1, dd, bh: bhS[bhS.length - 1][1] / capital - 1, bhDd: bDd,
       feeSum, switches, from: days[a] * DAY, to: days[N - 1] * DAY, unit: items[0].unit,
       held: last(events).sel.map(([k]) => k),
@@ -188,11 +192,13 @@
   const DOM_L = 50;
   const ALT_MOM = 60;
   const kCache = new Map();
-  async function dailyCloses(sym) {
-    const c = kCache.get(sym);
+  async function dailyCloses(sym, years) {
+    const key = `${sym}:${years}`;
+    const c = kCache.get(key);
     if (c && Date.now() - c.at < 10 * 60e3) return c.rows;
-    const rows = (await PP.klines(sym, '1d', 1000)).filter(([t]) => t + DAY <= Date.now()); // yalnızca kapanmış günler
-    kCache.set(sym, { at: Date.now(), rows });
+    // seçilen süre + göstergelerin ısınması (60 gün momentum, 50 gün ortalama)
+    const rows = (await PP.klinesFrom(sym, '1d', Date.now() - (years * 365 + 130) * DAY)).filter(([t]) => t + DAY <= Date.now());
+    kCache.set(key, { at: Date.now(), rows });
     return rows;
   }
   let domNow = null;
@@ -207,7 +213,7 @@
   }
   const smaArr = (a, n) => { let s = 0; return a.map((x, i) => { s += x; if (i >= n) s -= a[i - n]; return i >= n - 1 ? s / n : NaN; }); };
 
-  function simulateCrypto(items, rows, { K, fee, capital }) {
+  function simulateCrypto(items, rows, { K, fee, capital, years = 1 }) {
     // items[0] = BTC
     const maps = rows.map((r) => new Map(r.map(([t, v]) => [t, v])));
     const days = [...maps[0].keys()].filter((t) => maps.every((m) => m.has(t))).sort((a, b) => a - b);
@@ -242,9 +248,11 @@
       if (st.btcUp) return { regime: 'btc', sel: [0] };
       return { regime: 'cash', sel: [] };
     };
-    let a = days.findIndex((t) => t >= Date.now() - 365 * DAY);
+    const want = Date.now() - years * 365 * DAY;
+    let a = days.findIndex((t) => t >= want);
     const warm = Math.max(DOM_L, ALT_MOM) + 1;
     if (a < warm) a = warm;
+    const short = days[a] - want > 20 * DAY; // en kısa geçmişli coin yüzünden geç başladı
     if (N - a < 30) throw new Error('Seçilen coinlerde yeterli ortak geçmiş veri yok.');
 
     let w = new Array(n).fill(0);
@@ -303,7 +311,7 @@
       .sort((x, y) => (x.k === 0 ? -1 : y.k === 0 ? 1 : y.mom - x.mom));
     return {
       kind: 'crypto', items, eqS, bhS: btcBH.pts, bh: btcBH.ret, bhDd: btcBH.dd, basket, events, single, now, K, capital, held,
-      ret: eq / capital - 1, dd, feeSum, switches, from: days[a], to: days[N - 1], unit: '$', today, st: state(N - 1), regDays,
+      ret: eq / capital - 1, dd, feeSum, switches, from: days[a], to: days[N - 1], unit: '$', today, st: state(N - 1), regDays, years, short,
       total: N - a,
     };
   }
@@ -363,10 +371,10 @@
     const u = r.unit;
     const diff = r.ret - r.bh;
     $('#rotStatus').replaceChildren(h('span', { class: 'dot' }), h('strong', { text: `${PP.dtDate.format(r.from)} – ${PP.dtDate.format(r.to)}` }),
-      h('span', { class: 'muted', text: ` · ${r.items.length} hisse arasından en güçlü ${r.K} · ${r.L === 21 ? '1 aylık' : r.L === 63 ? '3 aylık' : '6 aylık'} momentum · ${r.R === 5 ? 'haftalık' : 'aylık'} dengeleme${r.dip ? ' · dip payı' : ''}${r.vol ? ' · hacim onayı' : ''}${r.short ? ' · momentum için veri kısıtlı, test dönemi kısaldı' : ''}` }));
+      h('span', { class: 'muted', text: ` · ${r.items.length} hisse arasından en güçlü ${r.K} · ${r.L === 21 ? '1 aylık' : r.L === 63 ? '3 aylık' : '6 aylık'} momentum · ${r.R === 5 ? 'haftalık' : 'aylık'} dengeleme${r.dip ? ' · dip payı' : ''}${r.vol ? ' · hacim onayı' : ''}${r.short ? ' · veri kısıtlı, test dönemi kısaldı' : ''}` }));
     $('#rotKpis').replaceChildren(
-      kpi('Rotasyon portföyü', money(r.capital * (1 + r.ret), u), `${pct(r.ret)} · başlangıç ${money(r.capital, u)}`, tone(r.ret), true),
-      kpi('Eşit ağırlıklı sepet (al ve tut)', money(r.capital * (1 + r.bh), u), pct(r.bh)),
+      kpi('Rotasyon portföyü', money(r.capital * (1 + r.ret), u), `${pct(r.ret)}${yearly(r, r.ret)} · başlangıç ${money(r.capital, u)}`, tone(r.ret), true),
+      kpi('Eşit ağırlıklı sepet (al ve tut)', money(r.capital * (1 + r.bh), u), `${pct(r.bh)}${yearly(r, r.bh)}`),
       kpi('Fark', `${diff >= 0 ? '+' : '−'}${nf(1).format(Math.abs(diff) * 100)} puan`, diff >= 0 ? 'Rotasyon önde' : 'Sepet önde', tone(diff)),
       kpi('En büyük düşüş', PP.fmtPct(r.dd * 100), `Sepet: ${PP.fmtPct(r.bhDd * 100)}`),
       kpi('Hisse değişimi', String(r.switches), `Ödenen komisyon ${money(r.feeSum, u)}`));
@@ -385,10 +393,11 @@
       h('td', { class: `num ${tone(r.single[x.k].ret)}`, text: pct(r.single[x.k].ret) }))));
     // Değişim geçmişi
     const code = (k) => r.items[k].code;
-    $('#rotEvents').replaceChildren(...r.events.slice().reverse().filter((e, j, arr) => e.inn.length || j === arr.length - 1).map((e) => h('tr', null,
+    $('#rotEvents').replaceChildren(...r.events.slice().reverse().filter((e, j, arr) => e.inn.length || e.out.length || j === arr.length - 1).map((e) => h('tr', null,
       h('td', { text: PP.dtDate.format(e.t) }),
       h('td', null, e.sel.map(([k, m]) => `${code(k)} (${k === e.dipK ? 'dip' : pct(m)})`).join(', ')),
-      h('td', { class: 'reason' }, e.out.length ? `Çıkan: ${e.out.map(code).join(', ')} · Giren: ${e.inn.map(code).join(', ')}` : e.inn.length ? `İlk alım: ${e.inn.map(code).join(', ')}` : 'Değişiklik yok'),
+      h('td', { class: 'reason' }, e === r.events[0] ? `İlk alım: ${e.inn.map(code).join(', ')}`
+        : [e.out.length ? `Çıkan: ${e.out.map(code).join(', ')}` : '', e.inn.length ? `Giren: ${e.inn.map(code).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Değişiklik yok'),
       h('td', { class: 'num', text: money(e.value, u) }))));
   }
 
@@ -399,7 +408,7 @@
     const st = r.st;
     const gap = (x) => `${x >= 0 ? '+' : '−'}%${nf(1).format(Math.abs(x) * 100)}`;
     $('#rotStatus').replaceChildren(h('span', { class: 'dot' }), h('strong', { text: `${PP.dtDate.format(r.from)} – ${PP.dtDate.format(r.to)}` }),
-      h('span', { class: 'muted', text: ` · BTC + ${r.items.length - 1} altcoin · günlük karar · zamanın dağılımı: altcoin %${Math.round((r.regDays.alt / r.total) * 100)}, BTC %${Math.round((r.regDays.btc / r.total) * 100)}, nakit %${Math.round((r.regDays.cash / r.total) * 100)}` }));
+      h('span', { class: 'muted', text: ` · BTC + ${r.items.length - 1} altcoin${r.short ? ' · en kısa geçmişli coin yüzünden test geç başladı' : ''} · günlük karar · zamanın dağılımı: altcoin %${Math.round((r.regDays.alt / r.total) * 100)}, BTC %${Math.round((r.regDays.btc / r.total) * 100)}, nakit %${Math.round((r.regDays.cash / r.total) * 100)}` }));
     const chip = (label, ok, txt, sub) => h('div', { class: `reg-chip ${ok ? 'up' : 'down'}` }, h('span', { class: 'reg-l', text: label }), h('strong', { text: txt }), h('span', { class: 'muted small', text: sub }));
     const dec = r.today.regime === 'alt' ? `En güçlü ${r.K} altcoin: ${r.today.sel.map((k) => r.items[k].code).join(', ')}` : r.today.regime === 'btc' ? 'BTC tut' : 'Nakitte bekle (USDT)';
     const real = h('span', { class: 'muted small', id: 'rotDomReal', text: 'Gerçek BTC dominansı yükleniyor…' });
@@ -410,8 +419,8 @@
       h('div', { class: 'reg-chip dec' }, h('span', { class: 'reg-l', text: 'Bugünkü karar' }), h('strong', { text: `${REG[r.today.regime]} → ${dec}` }), real));
     realDominance().then((v) => { const el = $('#rotDomReal'); if (el) el.textContent = v == null ? 'Gerçek dominans alınamadı' : `Gerçek BTC dominansı şu an %${nf(1).format(v)} (CoinGecko)`; });
     $('#rotKpis').replaceChildren(
-      kpi('Dominans rotasyonu', money(r.capital * (1 + r.ret), u), `${pct(r.ret)} · başlangıç ${money(r.capital, u)}`, tone(r.ret), true),
-      kpi('BTC al ve tut', money(r.capital * (1 + r.bh), u), `${pct(r.bh)} · ${r.items.length} coin sepeti ${pct(r.basket.ret)}`),
+      kpi('Dominans rotasyonu', money(r.capital * (1 + r.ret), u), `${pct(r.ret)}${yearly(r, r.ret)} · başlangıç ${money(r.capital, u)}`, tone(r.ret), true),
+      kpi('BTC al ve tut', money(r.capital * (1 + r.bh), u), `${pct(r.bh)}${yearly(r, r.bh)} · ${r.items.length} coin sepeti ${pct(r.basket.ret)}`),
       kpi('Fark (BTC\'ye göre)', `${diff >= 0 ? '+' : '−'}${nf(1).format(Math.abs(diff) * 100)} puan`, diff >= 0 ? 'Rotasyon önde' : 'BTC önde', tone(diff)),
       kpi('En büyük düşüş', PP.fmtPct(r.dd * 100), `BTC: ${PP.fmtPct(r.bhDd * 100)} · sepet: ${PP.fmtPct(r.basket.dd * 100)}`),
       kpi('Coin değişimi', String(r.switches), `Ödenen komisyon ${money(r.feeSum, u)}`));
@@ -444,8 +453,10 @@
     const label = btn.textContent;
     btn.textContent = 'Veriler alınıyor…';
     try {
-      const rows = await Promise.all(list.map((it) => dailyCloses(it.key)));
+      const years = +$('#rotYears').value || 1;
+      const rows = await Promise.all(list.map((it) => dailyCloses(it.key, years)));
       result = simulateCrypto(list, rows, {
+        years,
         K: +$('#rotK').value,
         fee: Math.max(0, +$('#rotFee').value || 0) / 100,
         capital: Math.max(1, +$('#rotCapital').value || 10000),
@@ -463,11 +474,24 @@
     if (result) $('#rotDash').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  function run(ev) {
+  async function run(ev) {
     ev.preventDefault();
     if (market === 'crypto') { runCrypto(); return; }
-    const list = itemsOf(market).filter((it) => picks[market].has(it.key));
+    const years = +$('#rotYears').value || 1;
+    let list = itemsOf(market).filter((it) => picks[market].has(it.key));
+    // 1 yıldan uzun testlerde 7 yıllık geçmiş dosyaları (yoksa 2 yıllık veriyle devam)
+    if (years > 1) {
+      const btn = $('#rotRun');
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Veriler alınıyor…';
+      const longs = await Promise.all(list.map((it) => PP.longHist(it.key)));
+      btn.textContent = label;
+      btn.disabled = false;
+      list = list.map((it, k) => (longs[k] ? { ...it, hist: longs[k].hist, vol: longs[k].vol } : it));
+    }
     const opt = {
+      years,
       L: +$('#rotL').value, K: +$('#rotK').value, R: +$('#rotR').value,
       fee: Math.max(0, +$('#rotFee').value || 0) / 100,
       capital: Math.max(1, +$('#rotCapital').value || 100000),

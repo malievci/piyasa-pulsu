@@ -241,6 +241,35 @@
     return (await r.json()).map((k) => [k[0], +k[4]]);
   }
 
+  // Binance mumlarını sayfalayarak çeker: [açılış zamanı, kapanış] (yalnızca kapanmış mumlar)
+  async function klinesFrom(sym, interval, fromMs) {
+    const out = [];
+    let t = fromMs;
+    for (let guard = 0; guard < 100; guard++) {
+      const r = await fetch(`${BN}/klines?symbol=${sym}&interval=${interval}&startTime=${t}&limit=1000`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const rows = await r.json();
+      for (const k of rows) if (k[6] < Date.now()) out.push([k[0], +k[4]]);
+      if (rows.length < 1000) break;
+      t = rows[rows.length - 1][0] + 1;
+    }
+    return out;
+  }
+
+  // Geri testler için uzun geçmiş (data/hist/<sembol>.json, son 7 yıl). Yoksa null döner;
+  // çağıran markets.json'daki 2 yıllık geçmişe düşer.
+  const longCache = new Map();
+  const histFile = (sym) => `${sym.replace(/[^A-Za-z0-9]/g, '_')}.json`;
+  function longHist(key) {
+    if (!longCache.has(key)) {
+      longCache.set(key, fetch(`data/hist/${histFile(key)}`, { cache: 'no-cache' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => (d && d.hist && d.hist.length ? { hist: d.hist.map(([t, v]) => [t * 1000, v]), vol: d.vol || null } : null))
+        .catch(() => null));
+    }
+    return longCache.get(key);
+  }
+
   async function loadCryptoSparks() {
     await Promise.all(COINS.map(async ([sym]) => {
       try { cryptoItem(sym).hist = await klines(sym, '1h', 168); } catch (e) { /* mini grafik olmadan devam */ }
@@ -755,6 +784,8 @@
     items: state.items,
     groups: () => state.groups,
     klines,
+    klinesFrom,
+    longHist,
     fmtNum,
     fmtPct,
     nf: (d) => nf(d),

@@ -19,7 +19,7 @@ GitHub Pages yalnızca statik dosya sunar. Hisse ve BIST verisi sağlayan servis
 
 | Veri | Kaynak | Nasıl alınır | Tazelik |
 |---|---|---|---|
-| Endeks, döviz, emtia, BIST ve ABD hisseleri | Yahoo Finance | GitHub Actions `scripts/fetch_markets.py` betiğini çalıştırıp `data/markets.json` dosyasını üretir | Hafta içi 15 dakikada bir (kaynakta ayrıca gecikme olabilir) |
+| Endeks, döviz, emtia, BIST ve ABD hisseleri | Yahoo Finance | GitHub Actions `scripts/fetch_markets.py` betiğini çalıştırıp `data/markets.json` (son 2 yıl, sayfa açılışında) ve `data/hist/<sembol>.json` (son 7 yıl, yalnızca geri test başlatılınca yüklenir) dosyalarını üretir | Hafta içi 15 dakikada bir (kaynakta ayrıca gecikme olabilir) |
 | Gram altın ve gram gümüş | Hesaplanan | ons × USD/TRY ÷ 31,1035 | Yukarıdakiyle aynı |
 | Kripto | Binance herkese açık verisi | Tarayıcıdan REST ve WebSocket ile | Canlı |
 | Çevirici kurları | Frankfurter (ECB) | Tarayıcıdan | Günlük |
@@ -31,18 +31,18 @@ Hiçbir API anahtarı gerekmez.
 | Mod | Varlıklar | Nasıl çalışır |
 |---|---|---|
 | **Canlı** | Kripto paralar | Binance canlı mum akışına bağlanır. Her mum kapanışında (1 dk, 5 dk, 15 dk ya da 1 saat) analiz yapar ve karar verir; her fiyat hareketinde portföyü yeniden değerler. Siz durdurana kadar çalışır; sayfa yenilenirse kaldığı yerden devam eder (durum tarayıcının `localStorage` alanında saklanır). |
-| **Hızlı geri test** | Tüm varlıklar | Geçmiş veriyi (hisse, döviz ve emtiada son 1 yılın günlük kapanışları; kriptoda son ~41 günün saatlik mumları) hızlandırılmış oynatır. İstediğiniz an durdurabilirsiniz. |
+| **Hızlı geri test** | Tüm varlıklar | Geçmiş veriyi (hisse, döviz ve emtiada seçilen son 1, 2, 3 ya da 5 yılın günlük kapanışları; kriptoda son ~41 günün saatlik mumları) hızlandırılmış oynatır. İstediğiniz an durdurabilirsiniz. |
 
-### Öğrenen bot (1 yıl önceden bugüne)
+### Öğrenen bot (1–5 yıl önceden bugüne)
 
-Bot 1 yıl önceki güne gider ve bugüne kadar mum mum ilerler. **Hiçbir an geleceği görmez:** t anındaki karar yalnızca o ana kadarki kapanışlara dayanır.
+Bot seçilen süre kadar (1, 2, 3 ya da 5 yıl) önceki güne gider ve bugüne kadar mum mum ilerler. Ön eğitim, bu başlangıçtan önceki 1 yılın verisiyle yapılır. Kriptoda gereken mumlar Binance'ten sayfalanarak çekilir; diğer varlıklarda 7 yıllık geçmiş dosyası kullanılır. **Hiçbir an geleceği görmez:** t anındaki karar yalnızca o ana kadarki kapanışlara dayanır.
 
 - **Dokuz "uzman" dinler:** 5 klasik strateji, Perry Kaufman'ın iki yöntemi (KAMA + gürültü filtresi; EMA + Verimlilik Oranı filtresi), çevrimiçi öğrenen bir lojistik regresyon modeli (ML) ve **Nakit**. Nakit uzmanı, hiçbir strateji çalışmazken "dışarıda kal" seçeneğini öğrenebilmesini sağlar.
 - **Güveni kendi besler:** Her uzmanın gerçekleşen getirisini üstel unutmalı bir skorla izler; hafıza mum periyodundan bağımsız olarak takvim süresine göre ayarlanır. Güven ağırlıklarını softmax ile günceller ve ağırlıklı oyla işlem yapar.
-- **Kripto profili:** Alımlar Kaufman rejim kapısından geçer (ER(20) > 0,4 ve fiyat > KAMA); kapı kapanınca pozisyondan çıkar. Yeni alım için ayrıca günlük trend onayı gerekir: son kapanmış günlük mum 50 günlük ortalamanın üstünde olmalı. ML'in özellikleri arasında yönlü ER, KAMA'ya uzaklık ve KAMA eğimi vardır. Model, "gidiş-dönüş komisyonundan fazla yükselir mi?" sorusunu öğrenir. Mum periyodu seçilebilir: 1 saat ile 1 gün arası, önerilen 8 saat.
+- **Kripto profili:** Alımlar Kaufman rejim kapısından geçer (ER(20) > 0,4 ve fiyat > KAMA); kapı kapanınca pozisyondan çıkar. Yeni alım için ayrıca günlük trend onayı gerekir: son kapanmış günlük mum 50 günlük ortalamanın üstünde olmalı ve Supertrend(10,3) yukarı yönde olmalı (yalnızca yeni alımı engeller). ML'in özellikleri arasında yönlü ER, KAMA'ya uzaklık ve KAMA eğimi vardır. Model, "gidiş-dönüş komisyonundan fazla yükselir mi?" sorusunu öğrenir. Mum periyodu seçilebilir: 1 saat ile 1 gün arası, önerilen 8 saat.
 - **Günlük piyasa profili** (hisse, endeks, döviz, emtia): "Varsayılan olarak yatırımda" çalışır. Nakit yerine "Al ve tut" uzmanı vardır; bot oy %50'yi geçince alır, ancak oy %20'ye inince satar. Rejim kapısı yoktur, çünkü günlük hisse verisinde fazla seçici kaldı.
 - **Ön eğitim** (varsayılan açık): İşleme başlamadan önceki yılın verisiyle, yine geleceği görmeden öğrenir.
-- **Sonuç:** "1 yıl önce başlasaydı bugün ne kadar olurdu" hesabını verir. Bunu al ve tut, her uzmanın tek başına sonucu, maksimum geri çekilme ve modelin yön tahmini isabetiyle karşılaştırır.
+- **Sonuç:** "Seçilen tarihte başlasaydı bugün ne kadar olurdu" hesabını verir; 1 yıldan uzun testlerde yıllık bileşik ortalamayı da gösterir. Bunu al ve tut, her uzmanın tek başına sonucu, maksimum geri çekilme ve modelin yön tahmini isabetiyle karşılaştırır.
 
 Bu yapılandırma çevrimdışı geri testlerle seçildi: [analysis/xrp/RAPOR.md](analysis/xrp/RAPOR.md). Rapor, XRP için 12 zaman dilimi × 34 stratejiyi içerir. Ayrıca XRP/BTC/ETH/SOL ve 14 hisse/endeks üzerinde, 2024–2026 yıllarının her biri ayrı test edilerek yapılan 3 yıllık doğrulamayı kapsar.
 
@@ -65,6 +65,7 @@ Kripto seçeneği BTC dominansına göre geçiş yapar. Dominans için, altcoinl
 - **Gösterilenler:** Bugünkü sıralama ve sonraki dengelemede yapılacak işlem (Tut / Al / Sat).
 - **Dip payı (varsayılan açık):** Sert düşüşten sonra RSI 30'un altından dönen ve zirvesinden en çok düşmüş hisse ayrı bir pay alır; en fazla 30 gün tutulur.
 - **Hacim onayı (isteğe bağlı):** Momentum seçimini OBV'si yükselen hisselerle sınırlar. Hacim verisi `fetch_markets.py` tarafından yalnızca hisseler için (`vol`) kaydedilir.
+- **Test süresi:** son 1, 2, 3 ya da 5 yıl. Hisselerde 7 yıllık geçmiş dosyaları, kriptoda Binance günlük mumları kullanılır.
 - **Varsayılan ayar:** 6 ay, 2 hisse, haftalık, dip payı açık. 3 yıllık analizle seçildi: `analysis/xrp/RAPOR.md` bölüm 10 ve 11.
 
 ## Yayınlama (GitHub Pages)
@@ -88,7 +89,7 @@ Kripto seçeneği BTC dominansına göre geçiş yapar. Dominans için, altcoinl
 ## Yerelde çalıştırma
 
 ```bash
-python scripts/fetch_markets.py      # data/markets.json üretir
+python scripts/fetch_markets.py      # data/markets.json ve data/hist/ üretir
 python -m http.server 8000           # http://localhost:8000
 ```
 
