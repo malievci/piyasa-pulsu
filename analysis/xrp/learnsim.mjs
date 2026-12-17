@@ -1,6 +1,8 @@
 // Sayfadaki "Öğrenen bot"un birebir çevrimdışı benzetimi + iyileştirme varyantları
 // Her şey nedensel: t mumundaki karar yalnızca 0..t kapanışlarını kullanır.
 import * as Lb from './lib.mjs';
+import { fibPos, fibFeat, swings } from './fib.mjs';
+import { btcFilter, htfFilter, annVol } from './mtf.mjs';
 const { FEE, TEST_START, MID, END, resample, sma, ema, rsi, rollStd, er, kama, stateful, idxAt } = Lb;
 
 /* ---- Sayfadaki 5 kural uzmanı (bot.js ile aynı mantık) ---- */
@@ -59,17 +61,22 @@ function runLearner(d, opt) {
   const base = pageExperts(d), kauf = kaufmanExperts(d);
   const experts = [['sma', base.sma], ['rsi', base.rsi], ['macd', base.macd], ['boll', base.boll], ['combo', base.combo]];
   if (opt.kaufman) experts.push(['kama', kauf.kama], ['emaEr', kauf.emaEr]);
+  if (opt.extra) for (const e of opt.extra(d)) experts.push(e); // ek uzmanlar (ör. Fibonacci)
   const ML = experts.length; experts.push(['ml', new Uint8Array(n)]);
   if (opt.cash) experts.push(['cash', new Uint8Array(n)]);
   const K = experts.length;
-  const NF = opt.kaufman && opt.mlFeat ? 11 : 8;
+  const fx = opt.featX ? opt.featX(d) : null; // ek ML özellikleri: i -> dizi
+  const NF = (opt.kaufman && opt.mlFeat ? 11 : 8) + (fx ? fx.nf : 0);
   const w = new Float64Array(NF + 1), mean = new Float64Array(NF), m2 = new Float64Array(NF); let cnt = 0;
   const score = new Float64Array(K), pos = new Uint8Array(K), wt = new Float64Array(K).fill(1 / K);
+  const sw = opt.fibExit ? swings(d, opt.fibExit) : null;
   const decay = opt.timeDecay ? Math.pow(0.97, d.min / 1440) : 0.97;
   const labelThr = opt.costLabel ? 2 * FEE : 0;
   const a = idxAt(d.T, TEST_START), mid = idxAt(d.T, MID);
   let prevX = null, prevP = 0.5, seen = 0;
-  let cash = 1, qty = 0, entry = 0, armed = true, trades = 0, wins = 0, entryCost = 0;
+  let cash = 1, qty = 0, entry = 0, armed = true, trades = 0, wins = 0, entryCost = 0, expo = 0, nT = 0;
+  const filt = opt.filt ? opt.filt(d) : null;
+  const vol = opt.volTarget ? annVol(d, 30) : null;
   let eq = 1, peak = 1, dd = 0, eqMid = NaN, hits = 0, tot = 0;
   for (let i = 1; i < n; i++) {
     const r = c[i] / c[i - 1] - 1;
@@ -87,6 +94,7 @@ function runLearner(d, opt) {
       let np;
       if (k === ML) {
         const raw = features(d, base, kauf, i, opt.kaufman && opt.mlFeat);
+        if (fx) raw.push(...fx.at(i).map((x) => (isFinite(x) ? x : 0)));
         cnt++; const x = [];
         for (let j = 0; j < NF; j++) { const dd0 = raw[j] - mean[j]; mean[j] += dd0 / cnt; m2[j] += dd0 * (raw[j] - mean[j]); const s = cnt > 2 ? Math.sqrt(m2[j] / (cnt - 1)) : 1; x.push(Math.max(-4, Math.min(4, s > 0 ? (raw[j] - mean[j]) / s : 0))); }
         x.push(1);
@@ -111,17 +119,48 @@ function runLearner(d, opt) {
     if (opt.erGate) gateOk = kauf._er[i] > opt.erGate && price > kauf._k[i];
     if (opt.rec) { opt.rec.push([i, vote, gateOk ? 1 : 0]); continue; } // yalnızca kayıt: işlemi sltp.mjs yapar
     if (vote < 0.55) armed = true;
-    if (qty === 0 && vote >= 0.55 && armed && gateOk) { entryCost = cash; qty = (cash * (1 - FEE)) / price; cash = 0; trades++; entry = price; }
-    else if (qty > 0 && (vote <= 0.45 || (opt.gateExit && !gateOk) || (opt.exitKama && price < kauf._k[i]))) { cash = qty * price * (1 - FEE); qty = 0; if (cash > entryCost) wins++; }
-    eq = cash + qty * price; peak = Math.max(peak, eq); dd = Math.min(dd, eq / peak - 1);
+    const fOk = !filt || filt[i] === 1;
+    const frac = vol ? Math.min(1, opt.volTarget / Math.max(1e-9, vol[i] || Infinity)) : 1;
+    if (qty === 0 && vote >= 0.55 && armed && gateOk && fOk) { const inv = cash * frac; entryCost = inv; qty = (inv * (1 - FEE)) / price; cash -= inv; trades++; entry = price; }
+    else if (qty > 0 && (vote <= 0.45 || (opt.gateExit && !gateOk) || (opt.filtExit && !fOk) || (opt.exitKama && price < kauf._k[i]) || (sw && d.H[i] >= sw.H[i - 1] * 0.99 && price < sw.H[i - 1]))) { const got = qty * price * (1 - FEE); cash += got; qty = 0; if (got > entryCost) wins++; }
+    else if (qty > 0 && opt.volRebal) {
+      // oynaklık değiştikçe pozisyonu hedefe çek (yalnızca fark %25'i aşınca: komisyonu sınırlar)
+      const e0 = cash + qty * price, tgt = frac * e0, cur = qty * price;
+      if (Math.abs(tgt - cur) > 0.25 * e0) { if (tgt > cur) { const inv = Math.min(cash, tgt - cur); qty += (inv * (1 - FEE)) / price; cash -= inv; entryCost += inv; } else { const sq = (cur - tgt) / price; cash += sq * price * (1 - FEE); entryCost *= (qty - sq) / qty; qty -= sq; } }
+    }
+    eq = cash + qty * price; peak = Math.max(peak, eq); dd = Math.min(dd, eq / peak - 1); expo += (qty * price) / eq; nT++;
     if (i === mid - 1) eqMid = eq;
   }
-  return { ret: eq - 1, is: eqMid - 1, oos: eq / eqMid - 1, dd, trades, win: trades ? wins / trades : 0, acc: tot ? hits / tot : 0 };
+  return { ret: eq - 1, is: eqMid - 1, oos: eq / eqMid - 1, dd, trades, win: trades ? wins / trades : 0, acc: tot ? hits / tot : 0, expo: nT ? expo / nT : 0 };
 }
 
 const BASE7 = { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: true };
 const G = { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, gateExit: true };
-const VARIANTS = (process.env.SET === 'y3') ? [
+const PB = process.env.PROF === 'daily' ? { temp: 25, lr: 0.05, cash: true, kaufman: true } : { ...G, erGate: 0.4 };
+const fx1 = (d) => [['fib618', fibPos(d, { N: 100, lvl: 0.618, exit: 'fail' })]];
+const fx2 = (d) => [['fib382', fibPos(d, { N: 100, lvl: 0.382, exit: 'fail' })], ['fib618', fibPos(d, { N: 100, lvl: 0.618, exit: 'fail' })]];
+const VARIANTS = (process.env.SET === 'ideas') ? [
+  ['Temel profil', PB],
+  ['1a Oynaklık hedefi %60', { ...PB, volTarget: 0.6 }],
+  ['1b Oynaklık hedefi %80', { ...PB, volTarget: 0.8 }],
+  ['1c Oynaklık %60 + yeniden dengeleme', { ...PB, volTarget: 0.6, volRebal: true }],
+  ['1d Oynaklık hedefi %20 (hisse)', { ...PB, volTarget: 0.2 }],
+  ['2a BTC > KAMA (giriş)', { ...PB, filt: (d) => btcFilter(d, 'kama') }],
+  ['2b BTC > KAMA (giriş+çıkış)', { ...PB, filt: (d) => btcFilter(d, 'kama'), filtExit: true }],
+  ['2c BTC > SMA50 (giriş)', { ...PB, filt: (d) => btcFilter(d, 'sma50') }],
+  ['3a Günlük > KAMA (giriş)', { ...PB, filt: (d) => htfFilter(d, 1440, 'kama') }],
+  ['3b Günlük > KAMA (giriş+çıkış)', { ...PB, filt: (d) => htfFilter(d, 1440, 'kama'), filtExit: true }],
+  ['3c Günlük > SMA50 (giriş)', { ...PB, filt: (d) => htfFilter(d, 1440, 'sma50') }],
+  ['3d Haftalık > KAMA (giriş)', { ...PB, filt: (d) => htfFilter(d, 10080, 'kama') }],
+] : (process.env.SET === 'fib') ? [
+  ['Temel profil', PB],
+  ['+ Fib uzmanı (0,618)', { ...PB, extra: fx1 }],
+  ['+ 2 Fib uzmanı (0,382 ve 0,618)', { ...PB, extra: fx2 }],
+  ['+ Fib ML özellikleri', { ...PB, mlFeat: true, featX: (d) => fibFeat(d, 100) }],
+  ['+ 2 Fib uzmanı + ML özellikleri', { ...PB, mlFeat: true, extra: fx2, featX: (d) => fibFeat(d, 100) }],
+  ['+ direnci aşamazsa sat', { ...PB, fibExit: 100 }],
+  ['+ 2 uzman + direnç çıkışı', { ...PB, extra: fx2, fibExit: 100 }],
+] : (process.env.SET === 'y3') ? [
   ['V0 eski sayfa', { temp: 25, lr: 0.05 }],
   ['V2 kapısız (günlük profil)', { temp: 25, lr: 0.05, cash: true, kaufman: true }],
   ['V5 kapısız + ML Kaufman', { ...G, gateExit: false }],

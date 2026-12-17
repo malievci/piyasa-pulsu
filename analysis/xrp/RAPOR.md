@@ -222,6 +222,88 @@ XRP, 8 saat; yalın ve en iyi SL/TP (yıllar 2024 / 2025 / 2026):
 - **Kapanışta kontrol:** Stop mum kapanışında kontrol edildiği için 8 saatlik mumda gerçekleşen zarar %3'ü aşabilir.
 - **Canlı mod farkı:** Canlı modda kontrol her fiyat güncellemesinde yapılıyor; sıkı stop orada daha sık tetiklenir ve sonuç daha kötü olabilir.
 
+## 6. Fibonacci geri çekilme seviyeleri (3 yıl)
+
+**Kurallar (nedensel; t anında yalnızca o ana kadarki veri kullanılır):**
+- **Salınım:** Son N mumun en yüksek değeri H, en düşük değeri L. L, H'den önce oluştuysa yapı "yükseliş" sayılır. Seviye(r) = H − r·(H − L).
+- **"Destek buldu, al":** Fiyat son 3 mumda 0,382 / 0,5 / 0,618 seviyesine indi ve şimdi seviyenin üstünde, H'nin altında kapandı.
+- **Zarar durdur:** Kapanış 0,786 seviyesinin altına inerse.
+- **Çıkış seçenekleri:**
+  - `tp`: önceki tepede (H) sat.
+  - `fail`: **H'yi kapanışta aşamazsa sat**; aşarsa tut, sonra H'nin altına dönünce ya da 1,618 uzantıya ulaşınca sat.
+  - `ext`: 1,618 uzantıda sat.
+- **Taranan değerler:** N = 50 / 100 / 200 mum, 3 seviye, 3 çıkış, 4 / 8 / 12 / 24 saatlik mum.
+- **Betikler:** `fib.mjs`, `fibtest.mjs`, `fibsum.mjs`.
+
+### Tek başına strateji olarak: zayıf
+
+| | 3 yıllık medyan | Her yıl kârlı | Ort. en büyük düşüş |
+|---|---|---|---|
+| Kripto, 432 yapılandırma | **−%15** | 19/432 | −%41 |
+| Kripto al-tut (aynı dönem, medyan) | +%4 | — | — |
+| Kripto öğrenen bot, 8 saat (karşılaştırma) | **+%94** | 4 coinde de | −%18 |
+| Günlük 14 varlık, 378 yapılandırma | %0 | 42/378 | −%18 |
+| Günlük al-tut (medyan) | +%77 | — | — |
+
+- **XRP, 8 saat:** 27 Fibonacci yapılandırmasının **hiçbiri** 3 yılda kâr etmedi (medyan −%61). En iyisi 0,618 + "aşamazsa sat" oldu: −%25 (yıllar +1 / +1 / −26).
+- **Kriptoda en iyi seviye 0,618:** Daha sığ seviyelerde alınca düşüş devam etti; 0,382'de kazanma oranı %50, ama kayıplar büyük.
+- **Hisselerde en iyi seviye 0,382:** Yükselen hisseler sığ geri çekiliyor. Yine de al-tutun çok gerisinde kaldı.
+- **"Aşamazsa sat" (`fail`), "tepede sat" (`tp`) ile neredeyse aynı;** 1,618 uzantıyı beklemek (`ext`) en kötüsü.
+
+### Öğrenen bota eklenince: iyileştirme yok
+
+| Varyant | Kripto 4–12 sa medyan | Kripto 8 sa ort. | Günlük medyan |
+|---|---|---|---|
+| **Temel profil (mevcut)** | **+%48** | **+%100** | **+%32** |
+| + Fib uzmanı (0,618) | +%45 | +%93 | +%19 |
+| + 2 Fib uzmanı (0,382 ve 0,618) | +%37 | +%84 | +%21 |
+| + Fib ML özellikleri (salınımdaki konum, yön, en yakın seviyeye uzaklık) | +%52 | +%101 | +%28 |
+| + **"Direnci (önceki tepeyi) aşamazsa sat"** | **+%21** | **+%44** | +%25 |
+
+- **Fib uzmanı:** Bot ona düşük güven vermeyi öğreniyor; sonuç değişmiyor ya da biraz kötüleşiyor.
+- **Fib ML özellikleri:** Kripto medyanında küçük bir artış var, ama ortalama ve en kötü durum kötüleşti; tutarlı değil.
+- **"Önceki tepeyi aşamazsa sat" açıkça zararlı:** Kazançların büyük kısmı tepenin aşıldığı kırılımlardan geliyor. Bu kural, tepeye yaklaşan her yükselişi orada kesiyor.
+
+**Sonuç:** Bu 3 yılda Fibonacci seviyeleri XRP ve diğer coinlerde öngörü gücü göstermedi. Sayfadaki bota eklenmedi.
+
+## 7. Diğer fikirler: pozisyon büyüklüğü, BTC filtresi, üst periyot onayı, rotasyon (3 yıl)
+
+İlk üç fikir öğrenen botun mevcut profillerine ek olarak denendi. Testler, 2024–2026 yıllarının her biri ayrı, 1 yıllık ön eğitimle yapıldı. Betikler: `mtf.mjs`, `ideasum.mjs`, `rotation.mjs`; varyantlar `learnsim.mjs` içinde `SET=ideas`.
+
+Kripto, 8 saat, 4 coin; 3 yıllık birleşik getiri:
+
+| Fikir | Medyan | Ortalama | En kötü | Ort. en büyük düşüş | Yıllık getiri / düşüş | Temelden iyi |
+|---|---|---|---|---|---|---|
+| Temel profil | +%94 | +%100 | +%5 | −%18 | 1,64 | — |
+| 1. Oynaklık hedefi %60 | +%90 | +%85 | +%5 | −%15 | 1,73 | 1/4 |
+| 1. Oynaklık hedefi %80 | +%94 | +%94 | +%5 | −%17 | 1,65 | 2/4 |
+| 2. BTC > KAMA (yalnız giriş) | +%94 | +%100 | +%5 | −%18 | 1,64 | 1/4 |
+| 2. BTC > KAMA (giriş ve çıkış) | +%79 | +%67 | +%5 | −%18 | 1,60 | 0/4 |
+| 3. Günlük > KAMA (giriş) | +%91 | +%109 | +%6 | −%17 | 1,77 | 3/4 |
+| **3. Günlük > SMA50 (giriş)** | **+%117** | **+%121** | +%6 | −%18 | **1,98** | **3/4** |
+| 3. Haftalık > KAMA (giriş) | +%67 | +%55 | +%10 | −%17 | 1,25 | 1/4 |
+
+4–12 saatin tamamında (12 kombinasyon), günlük > SMA50:
+- Medyan +%48'den +%55'e, ortalama +%66'dan +%76'ya çıktı.
+- En kötü sonuç −%23'ten −%14'e iyileşti.
+- 12 kombinasyonun 8'inde temel profilden iyi.
+- Üç yılın her birinde ortalamayı artırdı.
+
+**Bulgular:**
+- **Bot zamanın yalnızca ~%8'inde pozisyonda.** Kaufman kapısı çok seçici. Bu yüzden oynaklığa göre pozisyon büyüklüğü neredeyse hiçbir şeyi değiştirmiyor; getiri ve düşüş birlikte azalıyor. Hisse profilinde de etkisiz.
+- **BTC filtresi kendi kapısıyla örtüşüyor.** Girişte nötr; çıkışa da uygulanınca zararlı.
+- **Günlük trend onayı (yalnızca yeni alımı engeller) tutarlı bir iyileştirme.** KAMA ve SMA50 sürümlerinin ikisi de aynı yöne gitti. Sayfadaki kripto profiline **günlük kapanış > 50 günlük ortalama** olarak eklendi. Sayfa sonuçları simülasyonla aynı: son yılda XRP +%21, SOL +%17, BTC +%6, ETH +%2.
+- **Uyarı:** Bu seçim 11 varyant arasından yapıldı. Etki orta büyüklükte ve hafif bir seçim yanlılığı içerir.
+
+### 4. Coinler arası momentum rotasyonu (ayrı strateji)
+
+Her hafta son L günün en güçlü 1 ya da 2 coini tutuldu; getirisi negatifse yerine nakit. 16 yapılandırma denendi.
+
+- **3 yılda 16 yapılandırmanın hepsi kârlı** (medyan +%113). Aynı dönemde 4 coin eşit ağırlıklı al-tut −%4.
+- En iyisi, 28 gün ve en güçlü 1 coin: +%250 (yıllar +294 / +17 / −24).
+- Ancak **hiçbiri her yıl kârlı değil** ve en büyük düşüşler **−%37 ile −%65** arasında. Öğrenen botta bu −%15 ile −%19 arasında.
+- **Sonuç:** Getirisi öğrenen botla benzer, riski 2–3 kat fazla. Yükseliş yıllarında çok güçlü, düşüşte zayıf. Sayfaya eklenmedi; ayrı bir "portföy rotasyonu" oyunu olarak eklenebilir.
+
 ## Sınırlar
 
 - Üç yıl ve üç rejim (güçlü yükseliş, yatay/düşüş, sert düşüş) test edildi. Yükseliş yılında kapı, al-tutun belirgin şekilde gerisinde kalıyor.
@@ -251,4 +333,13 @@ node sum3y.mjs
 DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=S_xrp_2026.json node sltp.mjs
 node sumsltp.mjs
 DATA=xrpusdt_15m3y.bin BARMIN=15 OUT=T_xrp.json node strat_sltp.mjs
+
+# Fibonacci
+DATA=xrpusdt_15m3y.bin BARMIN=15 OUT=F_xrp.json node fibtest.mjs && node fibsum.mjs
+
+# Diğer fikirler
+DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto SET=ideas TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=I_xrp_2026.json node learnsim.mjs
+node ideasum.mjs I
+node rotation.mjs
+DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto SET=fib TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=B_xrp_2026.json node learnsim.mjs
 ```
