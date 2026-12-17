@@ -343,6 +343,101 @@ Kripto, 8 saat, 4 coin; 3 yıllık birleşik getiri:
 - **Günlük hisse/endeks profili:** Hiçbir kural temeli belirgin geçmedi. Kâr merdiveni 14 varlığın 9'unda biraz daha iyi, ama ortalama getiriyi düşürdü (+%38 → +%32).
 - **Sonuç:** Sayfadaki varsayılan "hepsi ya da hiç" olarak kaldı. Kısmi kâr al (+%20'de yarısı), daha düzgün bir sermaye eğrisi isteyen kullanıcı için anlamlı bir seçenek olabilir; ancak beklenen getiriyi düşürür.
 
+## 9. Al-tutu yenmek: yükselen hisselerde bot neden geride kalıyor? (3 yıl)
+
+**Çıkış noktası:** BIMAS'ta öğrenen bot (1 yıl, ön eğitim açık) +%4,7 getirdi; aynı dönemde al-tut +%40. 3 yıllık testte de durum aynıydı:
+
+| BIMAS | 2024 | 2025 | 2026 |
+|---|---|---|---|
+| Bot | +%5 | −%32 | +%10 |
+| Al-tut | +%60 | +%10 | +%40 |
+
+Bot zamanın yalnızca ~%45'inde pozisyondaydı.
+
+**Neden:** Yalnızca alım yönlü bir zamanlama stratejisi, dışarıda kaldığı her gün yükselişi kaçırır ve her giriş-çıkışta komisyon öder. Sürekli yükselen bir hissede al-tutu geçmesi için düşüşleri neredeyse kusursuz öngörmesi gerekir. Bot ayrıca "Nakit" uzmanına güvenmeyi öğrendiği için temkinli davranıyordu.
+
+**Test edilenler** (14 günlük varlık; betikler: `beatbh.mjs`, `beatsum.mjs`; varyantlar `learnsim.mjs` içinde `SET=beat`):
+- **Öğrenen bot varyantları:**
+  - A: "Al ve tut" uzmanı
+  - B: "Varsayılan yatırımda" eşikleri (alım %50, satış ancak oy %30 veya %20'ye inince)
+  - Nakit uzmanını kaldırmak
+  - SMA200 trend uzmanı
+- **Kural tabanlı trend stratejileri:** fiyat > SMA200 / SMA100, altın kesişim, KAMA(50), yükselişte dip alma (RSI2).
+- **Çekirdek + uydu:** Sermayenin yarısı hep al-tut, yarısı bot.
+
+**Sağlamlık testi:** 14 varlık × 3 yıl × 4 farklı başlangıç tarihi = 168 deneme, yıllık ortalamalar:
+
+| Strateji | Ort. yıllık getiri | Al-tutu geçtiği deneme | Eski profilden iyi | Yükselişin yakalanan payı | Ort. en büyük düşüş |
+|---|---|---|---|---|---|
+| Al-tut | +%30,5 | — | — | %100 | −%22,1 |
+| Eski günlük profil (Nakit uzmanı, %55 / %45) | +%12,0 | 32/168 | — | %40 | −%16,2 |
+| A: + Al-tut uzmanı | +%12,8 | 29/168 | 92/168 | %47 | −%18,0 |
+| B2: alım %50, satış %20 | +%15,5 | 30/168 | 98/168 | %55 | −%19,3 |
+| **A + B2, Nakitsiz (yeni profil)** | **+%19,7** | 32/168 | **109/168** | **%68** | −%21,1 |
+| A + B2 + SMA200 uzmanı | +%20,1–20,2 | 33–36/168 | 98–101/168 | %71 | −%21 |
+
+Kural tabanlı stratejiler ve çekirdek + uydu (3 yıllık birleşik; ortalama 14 varlık):
+- Al-tut: +%111.
+- Fiyat > SMA200: +%83, düşüş −%18,5 (al-tut −%22,3); 14 varlığın 3'ünde al-tutu geçti.
+- Çekirdek %50 + bot: +%72.
+- Yükselişte dip al: +%15 (zamanın %11'inde pozisyonda).
+
+**Tek varlıkta sonuç büyük ölçüde şans:** Başlangıç tarihini birkaç hafta kaydırmak, BIMAS'ın bir yıllık sonucunu eski profilde −%29 ile +%29, yeni profilde −%9 ile +%36 arasında değiştirdi. Sayfadaki tek bir çalıştırma bu yüzden kesin bir yargı vermez; ortalamalara bakmak gerekir.
+
+**Sonuç:**
+- **Bu dönemde test edilen hiçbir yalnızca-alım stratejisi, yükselen hisselerde ortalamada al-tutu geçmedi.** En iyi kural tabanlı strateji (fiyat > SMA200) yükselişin ~%83'ünü yakalayıp düşüşü biraz azalttı.
+- **Sayfadaki günlük profil "varsayılan olarak yatırımda" yapıldı:** Nakit yerine "Al ve tut" uzmanı; alım %50, satış ancak oy %20'ye inince. Ortalama yıllık getiri +%12'den +%20'ye, yükselişin yakalanan payı %40'tan %68'e çıktı.
+  - **Bedeli:** Ortalama en büyük düşüş −%16'dan −%21'e çıktı; al-tutun −%22'sine yaklaştı.
+- **Kripto profili değişmedi:** Bu varyantlar kriptoda etkisiz kaldı; orada Kaufman kapısı belirleyici.
+- **Al-tutu gerçekten geçmenin yolları** (henüz sayfada yok):
+  - Düşüş yıllarında açığa satış (kriptoda gösterildi).
+  - Varlıklar arası rotasyon: tek bir hisseyi zamanlamak yerine güçlü hisseye geçmek.
+  - Kaldıraç (riskli).
+
+## 10. Hisseler arası rotasyon (yalnızca alım, açığa satış yok)
+
+**Kural:** Her dengeleme gününde seçilen hisselerin son L işlem günündeki getirisi hesaplanır. En güçlü K hisse eşit ağırlıkla tutulur, diğerleri satılır.
+- Karar o günün kapanışına kadarki veriyle verilir.
+- Komisyon %0,11, el değiştiren tutar üzerinden.
+- Karşılaştırma: aynı hisselerin eşit ağırlıklı al-tut sepeti.
+
+Betikler:
+- `stockrot.mjs`: Rotasyon motoru.
+- `stockrot_test.mjs`: 72 ayar × 12 pencere (3 yıl × 4 farklı başlangıç).
+- `stockrot_subsets.mjs`: Kullanıcı yalnızca bazı hisseleri seçerse diye 150 rastgele 5'li sepet.
+
+**Tüm evren** (yıllık ortalama, 12 pencere):
+
+| | BIST (15 hisse) | ABD (10 hisse) |
+|---|---|---|
+| Eşit ağırlıklı sepet al-tut | +%22,6 (DD −%20) | +%30,6 (DD −%19) |
+| Endeks | +%12,4 | +%16,8 |
+| 6 ay momentum, 1 hisse, haftalık | **+%89,4** (DD −%26; 10/12 pencerede sepeti geçti) | +%30,1 (DD −%41) |
+| **6 ay momentum, 2 hisse, haftalık (sayfa varsayılanı)** | **+%35,7** (DD −%23; 8/12; endeksi 11/12) | +%25,8 (DD −%36); sepetin gerisinde |
+| 1 ay momentum, 1 hisse, haftalık | +%5,4 (DD −%36) | +%65,9 ama 2026'da −%39 (DD −%31) |
+| 72 ayarın medyanı | +%15,3 | +%26,6 |
+
+**Rastgele 5'li sepetler** (150 sepet × 6 pencere, yıllık ortalama):
+
+| Ayar | BIST rotasyon / sepet | ABD rotasyon / sepet |
+|---|---|---|
+| 6 ay, 1 hisse, haftalık | +%38,3 / +%21,1 (DD −%32 / −%23) | +%34,0 / +%30,8 (DD −%37 / −%21) |
+| 6 ay, 2 hisse, haftalık | +%24,1 / +%21,1 (sepeti geçme %54) | +%36,8 / +%30,8 (%47) |
+| 3 ay, 1 hisse, haftalık | +%16,8 / +%21,1 | +%24,7 / +%30,8 |
+
+**Bulgular:**
+- **Uzun momentum (6 ay) en sağlam seçim.** 1 ve 3 aylık momentum, yön değiştiren piyasada geç kalıp zarar etti.
+- **BIST'teki büyük fark çoğunlukla 2025'ten geliyor.** ASELS o yıl +%210 yaptı; rotasyon onu yakaladı. Tek bir hisse tutmak böyle bir yıldan en çok yararlanır, ama sonuç bir iki hisseye bağlıdır ve düşüşler daha derindir. Bu yüzden sayfa varsayılanı 2 hisse.
+- **Mutlak momentum filtresi** (getirisi negatifse nakit) ve **endeks 200 günlük ortalama filtresi** düşüşü biraz azalttı ama getiriyi ortalamada düşürdü; sayfaya eklenmedi.
+- **Rotasyon her yıl ve her piyasada kazanmaz.** ABD'de 2026'da öncü hisseler el değiştirince sepetin gerisinde kaldı. ABD'nin 10 hissesinin tamamında varsayılan ayar 3 yıllık ortalamada da sepetin gerisinde (+%25,8'e karşı +%30,6); rastgele 5'li ABD sepetlerinde ise önde (+%36,8'e karşı +%30,8). En iyi ABD ayarı (1 ay, 1 hisse) yalnızca 2024-25'teki yapay zekâ yükselişini yakaladığı için önde; 2026'da −%39. Bu yüzden ABD sonucu kararsız.
+- **BIST'te rotasyon sağlam biçimde önde.** Tek hisse zamanlamasının (bölüm 9) aksine, BIST'te ortalamada al-tutu geçebilen tek yaklaşım bu oldu.
+
+**Sayfa:** "Hisse Rotasyonu" bölümü (`assets/rotation.js`).
+- Kullanıcı BIST ya da ABD hisselerinden istediklerini seçer.
+- Süreyi (1/3/6 ay), tutulacak hisse sayısını ve dengeleme sıklığını ayarlar.
+- Son bir yılın sonucunu eşit ağırlıklı sepetle karşılaştırır.
+- Bugünkü sıralamayı ve sonraki dengelemede yapılacak işlemi (Tut / Al / Sat) gösterir.
+
 ## Sınırlar
 
 - Üç yıl ve üç rejim (güçlü yükseliş, yatay/düşüş, sert düşüş) test edildi. Yükseliş yılında kapı, al-tutun belirgin şekilde gerisinde kalıyor.
@@ -384,5 +479,14 @@ node rotation.mjs
 # Kademeli alım / parçalı satış
 DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=P_xrp_2026.json node partial.mjs
 node ideasum.mjs P
+
+# Al-tutu yenmek (günlük varlıklar)
+DATA=y5_BIMAS_IS.bin BARMIN=1440 TFS=1440 PROF=daily SET=beat TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=W_d_y5_BIMAS_IS_2026.json node learnsim.mjs
+DATA=y5_BIMAS_IS.bin BARMIN=1440 OUT=R_d_y5_BIMAS_IS.json node beatbh.mjs
+node beatsum.mjs d_y5_BIMAS_IS
+
+# Hisse rotasyonu (önce: python -I yahoo5y.py THYAO.IS ... ^GSPC)
+node stockrot_test.mjs
+node stockrot_subsets.mjs
 DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto SET=fib TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=B_xrp_2026.json node learnsim.mjs
 ```

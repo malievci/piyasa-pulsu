@@ -7,7 +7,7 @@
   <meta name="description" content="BIST, döviz, altın, emtia, ABD hisseleri ve kripto paralar için gerçek piyasa verileri ve grafikler.">
   <meta name="theme-color" content="#0c0e12">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 20h5l3-9 5 14 3-8h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/style.css?v=9">
+  <link rel="stylesheet" href="assets/style.css?v=10">
   <script>
     (function () {
       try { var t = localStorage.getItem('pp-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
@@ -26,6 +26,7 @@
       <span class="dot"></span><span class="status-text">Yükleniyor…</span>
     </div>
     <a class="nav-bot" href="#bot">Al-Sat Botu</a>
+    <a class="nav-bot" href="#rot">Rotasyon</a>
     <button class="icon-btn" id="themeBtn" type="button" aria-label="Açık/koyu tema" title="Tema">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
     </button>
@@ -213,6 +214,86 @@
         </div>
       </div>
     </section>
+    <section class="card bot" id="rot" aria-labelledby="rotTitle">
+      <div class="bot-head">
+        <h2 id="rotTitle">Hisse Rotasyonu <span class="badge">Geri test · sanal para</span></h2>
+        <p class="muted">Tek bir hissenin al-sat zamanını tahmin etmek yerine, seçtiğiniz hisseler arasında son aylarda en güçlü olanları tutar ve onlar zayıfladığında daha güçlü olana geçer. Yalnızca alım yapar, açığa satış yoktur. Son bir yılda ne kazanırdı, aynı hisseleri eşit ağırlıkla alıp tutmakla karşılaştırır ve bugün hangi hisseleri tutacağını gösterir.</p>
+      </div>
+      <div class="bot-grid">
+        <form class="bot-form" id="rotForm" novalidate>
+          <label class="field"><span>Piyasa</span><select id="rotMarket"></select></label>
+          <div class="field">
+            <span>Hisseler <em id="rotCount" class="muted"></em></span>
+            <div class="rot-picks" id="rotPicks"></div>
+            <div class="rot-links"><button type="button" class="link-sm" id="rotAll">Tümünü seç</button><button type="button" class="link-sm" id="rotNone">Temizle</button></div>
+          </div>
+          <label class="field"><span>Güç ölçüsü (geçmiş getiri süresi)</span>
+            <select id="rotL">
+              <option value="21">Son 1 ay</option>
+              <option value="63">Son 3 ay</option>
+              <option value="126" selected>Son 6 ay (önerilen)</option>
+            </select>
+          </label>
+          <div class="field-row two">
+            <label class="field"><span>Aynı anda tutulan</span>
+              <select id="rotK">
+                <option value="1">1 hisse</option>
+                <option value="2" selected>2 hisse</option>
+                <option value="3">3 hisse</option>
+                <option value="5">5 hisse</option>
+              </select>
+            </label>
+            <label class="field"><span>Dengeleme</span>
+              <select id="rotR">
+                <option value="5" selected>Haftalık</option>
+                <option value="21">Aylık</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-row two">
+            <label class="field"><span>Sermaye <em id="rotCurLabel">(TRY)</em></span><input id="rotCapital" type="number" min="1" step="any" value="100000" inputmode="decimal"></label>
+            <label class="field"><span>Komisyon %</span><input id="rotFee" type="number" min="0" max="5" step="0.01" value="0.1"></label>
+          </div>
+          <p class="error-msg" id="rotMsg" role="alert" hidden></p>
+          <div class="bot-actions">
+            <button type="submit" class="btn primary" id="rotRun">▶ Son 1 yılı test et</button>
+          </div>
+          <p class="hint">Tek hisse yerine 2 hisse tutmak sonucu çok daha az şansa bağlı kılar; 1 hisse en yüksek getiriyi verebilir ama düşüşleri de en derindir. Geçmiş performans gelecekteki sonuçları göstermez.</p>
+        </form>
+        <div class="bot-main">
+          <div class="bot-empty" id="rotEmpty">
+            <p><strong>Nasıl çalışır?</strong></p>
+            <ol>
+              <li>Her hafta (veya ay) seçili hisselerin son 6 aydaki getirisi hesaplanır.</li>
+              <li>En güçlü hisseler eşit ağırlıkla tutulur; listeden düşen satılıp yerine yükselen alınır.</li>
+              <li>Karar yalnızca o güne kadarki kapanışlarla verilir; bot geleceği görmez. Her değişimde komisyon ödenir.</li>
+            </ol>
+            <p class="muted small">Son 3 yılın testinde 15 BIST hissesinde bu kural yılda ortalama +%36 getirdi; aynı hisseleri eşit ağırlıkla alıp tutmak +%23 getirdi. ABD hisselerinde sonuç kararsızdı: 10 hissenin tamamında sepetin gerisinde kaldı.</p>
+          </div>
+          <div id="rotDash" hidden>
+            <div class="bot-status" id="rotStatus"></div>
+            <div class="kpis" id="rotKpis"></div>
+            <div class="bchart-head"><h4>Portföy değeri</h4>
+              <span class="legend"><i class="key s-bot"></i> Rotasyon <i class="key s-bh"></i> Eşit ağırlıklı sepet <i class="key base-key"></i> Başlangıç</span></div>
+            <div class="bchart" id="rotEqChart"></div>
+            <h4>Bugünkü sıralama</h4>
+            <div class="table-wrap">
+              <table class="xtable rtable">
+                <thead><tr><th>Hisse</th><th class="num">Güç (dönem getirisi)</th><th title="Bugünkü sıralamaya göre bir sonraki dengelemede yapılacak işlem">Sıradaki işlem</th><th class="num">Tutulduğu süre</th><th class="num">Yılın getirisi</th></tr></thead>
+                <tbody id="rotNow"></tbody>
+              </table>
+            </div>
+            <h4>Hisse değişimleri</h4>
+            <div class="table-wrap">
+              <table class="ttable rot-ev">
+                <thead><tr><th>Tarih</th><th>Tutulanlar (güç)</th><th>Değişiklik</th><th class="num">Portföy</th></tr></thead>
+                <tbody id="rotEvents"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="foot">
@@ -220,7 +301,8 @@
     <p class="muted">Bu sayfadaki bilgiler yatırım tavsiyesi değildir.</p>
   </footer>
 
-  <script src="assets/app.js?v=9" defer></script>
-  <script src="assets/bot.js?v=9" defer></script>
+  <script src="assets/app.js?v=11" defer></script>
+  <script src="assets/bot.js?v=11" defer></script>
+  <script src="assets/rotation.js?v=11" defer></script>
 </body>
 </html>

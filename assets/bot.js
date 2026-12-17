@@ -504,7 +504,7 @@
    * Günlük trend onayı (kripto): yeni alım için son kapanmış günlük mum 50 günlük
    * ortalamanın üstünde olmalı (3 yılda 8 saatte ort. +%100 → +%121, 12 kombinasyonun 8'inde iyi).
    */
-  const EXPERTS = [
+  const EXPERTS_BASE = [
     { id: 'sma', name: 'SMA kesişimi', cls: 'c1' },
     { id: 'rsi', name: 'RSI', cls: 'c2' },
     { id: 'macd', name: 'MACD', cls: 'c3' },
@@ -513,23 +513,27 @@
     { id: 'kama', name: 'Kaufman KAMA', cls: 'c6' },
     { id: 'emaer', name: 'EMA + Kaufman ER', cls: 'c7' },
     { id: 'ml', name: 'Öğrenen model (ML)', cls: 'c8' },
-    { id: 'cash', name: 'Nakit', cls: 'cx' },
   ];
+  // Dokuzuncu uzman profile göre değişir: kriptoda "Nakit", günlük piyasada "Al ve tut".
+  // İkisi de bir strateji değil, karşılaştırma seçeneği; bu yüzden nötr gri.
+  const EXPERT_CASH = { id: 'cash', name: 'Nakit', cls: 'cx' };
+  const EXPERT_HOLD = { id: 'hold', name: 'Al ve tut', cls: 'cx' };
+  let EXPERTS = [...EXPERTS_BASE, EXPERT_CASH];
   const LEARN = {
     decayPerDay: 0.97, // skor hafızası: ~23 günlük yarı ömür, mum periyodundan bağımsız
     temp: 25, // skor farkının güvene etkisi
     lr: 0.05, // ML öğrenme hızı
     l2: 0.001, // ML düzenlileştirme
-    buyAt: 0.55, // ağırlıklı oy eşiği: alım
-    sellAt: 0.45, // ağırlıklı oy eşiği: satış
     erGate: 0.4, // Kaufman rejim kapısı: ER(20) eşiği
   };
   const LEARN_TF_MIN = { '1h': 60, '4h': 240, '8h': 480, '12h': 720, '1d': 1440 };
   const TF_LABEL = { '1h': '1 saat', '4h': '4 saat', '8h': '8 saat', '12h': '12 saat', '1d': '1 gün' };
   const NFEAT = 11; // en çok; günlük profil ilk 8 özelliği kullanır
   const PROFILES = {
-    crypto: { name: 'Kripto profili', gate: true, kaufFeat: true, costLabel: true, dailyTrend: true },
-    daily: { name: 'Günlük piyasa profili', gate: false, kaufFeat: false, costLabel: false },
+    crypto: { name: 'Kripto profili', gate: true, kaufFeat: true, costLabel: true, dailyTrend: true, hold: false, buyAt: 0.55, sellAt: 0.45 },
+    // Günlük: "varsayılan yatırımda" — Al ve tut uzmanı, alım %50, satış ancak oy %20'ye inince
+    // (3 yılda 14 varlık: ort. +%38 → +%71, yükselişin yakalanan payı %43 → %73)
+    daily: { name: 'Günlük piyasa profili', gate: false, kaufFeat: false, costLabel: false, hold: true, buyAt: 0.5, sellAt: 0.2 },
   };
   const BN_REST = 'https://data-api.binance.vision/api/v3';
   const sigmoid = (z) => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
@@ -664,6 +668,7 @@
     S.firstT = data[startIdx][0];
     const profile = S.item.kind === 'crypto' ? PROFILES.crypto : PROFILES.daily;
     const nf = profile.kaufFeat ? NFEAT : 8;
+    EXPERTS = [...EXPERTS_BASE, profile.hold ? EXPERT_HOLD : EXPERT_CASH];
     S.L = {
       startIdx,
       dUp: profile.dailyTrend && dailyRows ? dailyTrendUp(data, dailyRows, S.barMin) : null,
@@ -728,7 +733,7 @@
     if (learning) { L.prevX = x; L.prevP = p; }
     L.lastP = p;
     for (const e of EXPERTS) {
-      const np = e.id === 'ml' ? (L.total >= 10 && p > 0.5 ? 1 : 0) : e.id === 'cash' ? 0 : P.pos[e.id][i];
+      const np = e.id === 'ml' ? (L.total >= 10 && p > 0.5 ? 1 : 0) : e.id === 'cash' ? 0 : e.id === 'hold' ? 1 : P.pos[e.id][i];
       if (np !== L.pos[e.id]) {
         if (learning) L.scores[e.id] -= S.fee;
         if (L.tradeStarted) { L.exEq[e.id] *= 1 - S.fee; L.exTrades[e.id]++; }
@@ -768,19 +773,19 @@
       const gateTxt = `Kaufman ER ${er == null ? '—' : nf(2).format(er)}${er > LEARN.erGate ? ' > ' : ' ≤ '}${nf(1).format(LEARN.erGate)}, fiyat KAMA'nın ${c > kama ? 'üstünde' : 'altında'}`;
       let text;
       let tone = null;
-      if (vote < LEARN.buyAt) S.armed = true;
-      if (S.qty === 0 && vote >= LEARN.buyAt && S.armed && L.gate && L.dailyOk) {
+      if (vote < L.profile.buyAt) S.armed = true;
+      if (S.qty === 0 && vote >= L.profile.buyAt && S.armed && L.gate && L.dailyOk) {
         buy(c, t, `${voteTxt} (en güvendikleri: ${backers})${L.profile.gate ? `; rejim kapısı açık: ${gateTxt}` : ''}`);
         text = `ALDI: ${voteTxt}${L.profile.gate ? ', Kaufman rejim kapısı açık' : ''}`; tone = 'up';
-      } else if (S.qty > 0 && vote <= LEARN.sellAt) {
+      } else if (S.qty > 0 && vote <= L.profile.sellAt) {
         sell(c, t, `${voteTxt}; çoğunluk nakitte kalmayı öneriyor (${backers})`);
         text = `SATTI: ${voteTxt}`; tone = 'down';
       } else if (S.qty > 0 && !L.gate) {
         sell(c, t, `Kaufman rejim kapısı kapandı: ${gateTxt}`);
         text = 'SATTI: Kaufman rejim kapısı kapandı (hareket gürültüye döndü ya da fiyat KAMA altına indi)'; tone = 'down';
-      } else if (S.qty === 0 && vote >= LEARN.buyAt && !L.gate) {
+      } else if (S.qty === 0 && vote >= L.profile.buyAt && !L.gate) {
         text = `Uzmanlar al diyor (${voteTxt}) ama rejim kapısı kapalı: ${gateTxt}`;
-      } else if (S.qty === 0 && vote >= LEARN.buyAt && !L.dailyOk) {
+      } else if (S.qty === 0 && vote >= L.profile.buyAt && !L.dailyOk) {
         text = `Uzmanlar al diyor (${voteTxt}) ama günlük trend aşağı: günlük kapanış 50 günlük ortalamanın altında`;
       } else {
         text = S.qty > 0 ? `Pozisyonda kalıyor: ${voteTxt}` : `Nakitte bekliyor: ${voteTxt}`;
@@ -821,7 +826,7 @@
   function finishLearn() {
     const L = S.L;
     const v = value();
-    const best = EXPERTS.filter((e) => e.id !== 'cash').sort((a, b) => L.exEq[b.id] - L.exEq[a.id])[0];
+    const best = EXPERTS.filter((e) => e.id !== 'cash' && e.id !== 'hold').sort((a, b) => L.exEq[b.id] - L.exEq[a.id])[0];
     S.summary = {
       from: S.firstT,
       value: v,
@@ -1127,7 +1132,7 @@
     $('#botStrategyField').hidden = mode === 'learn';
     $('#botStratDesc').hidden = mode === 'learn';
     $('#botModeHint').textContent = mode === 'learn'
-      ? `1 yıl önceki güne gider ve bugüne kadar ${isCrypto ? 'mum mum' : 'gün gün'} ilerler; hiçbir an geleceği görmez. 7 strateji (2'si Kaufman), kendi kendine öğrenen bir ML modeli ve "Nakit" seçeneğini uzman olarak dinler, her birinin gerçekleşen başarısına göre güvenini günceller ve ağırlıklı oylamayla alıp satar. ${isCrypto ? 'Kriptoda alımlar ayrıca Kaufman rejim kapısından (ER > 0,4 ve fiyat KAMA üstünde) ve günlük trend onayından (günlük kapanış 50 günlük ortalamanın üstünde) geçer.' : 'Bu varlıkta günlük mumlar kullanılır; rejim kapısı günlük hisse verisinde fazla seçici kaldığı için kapalıdır.'} Sonunda bugün ne kadar kazanmış olacağını hesaplar.`
+      ? `1 yıl önceki güne gider ve bugüne kadar ${isCrypto ? 'mum mum' : 'gün gün'} ilerler; hiçbir an geleceği görmez. 7 strateji (2'si Kaufman), kendi kendine öğrenen bir ML modeli ve ${isCrypto ? '"Nakit"' : '"Al ve tut"'} seçeneğini uzman olarak dinler, her birinin gerçekleşen başarısına göre güvenini günceller ve ağırlıklı oylamayla alıp satar. ${isCrypto ? 'Kriptoda alımlar ayrıca Kaufman rejim kapısından (ER > 0,4 ve fiyat KAMA üstünde) ve günlük trend onayından (günlük kapanış 50 günlük ortalamanın üstünde) geçer.' : 'Bu varlıkta günlük mumlar kullanılır. Bot "varsayılan olarak yatırımda" çalışır: oy %50\'yi geçince alır, ancak oy %20\'ye inince satar; böylece yükselen hisselerde trendin dışında kalmaz.'} Sonunda bugün ne kadar kazanmış olacağını hesaplar.`
       : mode === 'live'
       ? 'Gerçek zamanlı Binance fiyatlarıyla çalışır; her mum kapanışında analiz yapıp karar verir. Siz durdurana kadar devam eder; sayfa yenilense de kaldığı yerden sürer.'
       : isCrypto
@@ -1458,5 +1463,6 @@
     renderAll();
   }
 
+  PP.lineChart = lineChart; // Hisse rotasyonu (assets/rotation.js) da kullanır
   init();
 })();

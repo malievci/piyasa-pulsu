@@ -64,6 +64,7 @@ function runLearner(d, opt) {
   if (opt.extra) for (const e of opt.extra(d)) experts.push(e); // ek uzmanlar (ör. Fibonacci)
   const ML = experts.length; experts.push(['ml', new Uint8Array(n)]);
   if (opt.cash) experts.push(['cash', new Uint8Array(n)]);
+  if (opt.hold) experts.push(['hold', new Uint8Array(n).fill(1)]); // "Al ve tut" uzmanı: hep pozisyonda
   const K = experts.length;
   const fx = opt.featX ? opt.featX(d) : null; // ek ML özellikleri: i -> dizi
   const NF = (opt.kaufman && opt.mlFeat ? 11 : 8) + (fx ? fx.nf : 0);
@@ -103,6 +104,7 @@ function runLearner(d, opt) {
         prevX = x; prevP = p;
         np = seen >= 10 && p > (opt.mlThr ?? 0.5) ? 1 : 0;
       } else if (experts[k][0] === 'cash') np = 0;
+      else if (experts[k][0] === 'hold') np = 1;
       else np = experts[k][1][i];
       if (np !== pos[k]) score[k] -= FEE;
       pos[k] = np;
@@ -117,12 +119,13 @@ function runLearner(d, opt) {
     const price = c[i];
     let gateOk = true;
     if (opt.erGate) gateOk = kauf._er[i] > opt.erGate && price > kauf._k[i];
-    if (vote < 0.55) armed = true;
+    const BUY = opt.buyAt ?? 0.55, SELL = opt.sellAt ?? 0.45;
+    if (vote < BUY) armed = true;
     const fOk = !filt || filt[i] === 1;
     if (opt.rec) { opt.rec.push([i, vote, gateOk ? 1 : 0, fOk ? 1 : 0]); continue; } // yalnızca kayıt: işlemi sltp.mjs / partial.mjs yapar
     const frac = vol ? Math.min(1, opt.volTarget / Math.max(1e-9, vol[i] || Infinity)) : 1;
-    if (qty === 0 && vote >= 0.55 && armed && gateOk && fOk) { const inv = cash * frac; entryCost = inv; qty = (inv * (1 - FEE)) / price; cash -= inv; trades++; entry = price; }
-    else if (qty > 0 && (vote <= 0.45 || (opt.gateExit && !gateOk) || (opt.filtExit && !fOk) || (opt.exitKama && price < kauf._k[i]) || (sw && d.H[i] >= sw.H[i - 1] * 0.99 && price < sw.H[i - 1]))) { const got = qty * price * (1 - FEE); cash += got; qty = 0; if (got > entryCost) wins++; }
+    if (qty === 0 && vote >= BUY && armed && gateOk && fOk) { const inv = cash * frac; entryCost = inv; qty = (inv * (1 - FEE)) / price; cash -= inv; trades++; entry = price; }
+    else if (qty > 0 && (vote <= SELL || (opt.gateExit && !gateOk) || (opt.filtExit && !fOk) || (opt.exitKama && price < kauf._k[i]) || (sw && d.H[i] >= sw.H[i - 1] * 0.99 && price < sw.H[i - 1]))) { const got = qty * price * (1 - FEE); cash += got; qty = 0; if (got > entryCost) wins++; }
     else if (qty > 0 && opt.volRebal) {
       // oynaklık değiştikçe pozisyonu hedefe çek (yalnızca fark %25'i aşınca: komisyonu sınırlar)
       const e0 = cash + qty * price, tgt = frac * e0, cur = qty * price;
@@ -131,15 +134,28 @@ function runLearner(d, opt) {
     eq = cash + qty * price; peak = Math.max(peak, eq); dd = Math.min(dd, eq / peak - 1); expo += (qty * price) / eq; nT++;
     if (i === mid - 1) eqMid = eq;
   }
-  return { ret: eq - 1, is: eqMid - 1, oos: eq / eqMid - 1, dd, trades, win: trades ? wins / trades : 0, acc: tot ? hits / tot : 0, expo: nT ? expo / nT : 0 };
+  let bdd = 0, bpk = 0; for (let j = a - 1; j < n; j++) { bpk = Math.max(bpk, c[j]); bdd = Math.min(bdd, c[j] / bpk - 1); }
+  return { ret: eq - 1, is: eqMid - 1, oos: eq / eqMid - 1, dd, trades, win: trades ? wins / trades : 0, acc: tot ? hits / tot : 0, expo: nT ? expo / nT : 0, bh: c[n - 1] / c[a - 1] - 1, bhdd: bdd };
 }
 
 const BASE7 = { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: true };
 const G = { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, gateExit: true };
-const PB = process.env.PROF === 'daily' ? { temp: 25, lr: 0.05, cash: true, kaufman: true } : { ...G, erGate: 0.4 };
+const PB = process.env.PROF === 'daily' ? { temp: 25, lr: 0.05, cash: true, kaufman: true } : { ...G, erGate: 0.4, ...(process.env.SET === 'beat' ? { filt: (d) => htfFilter(d, 1440, 'sma50') } : {}) };
 const fx1 = (d) => [['fib618', fibPos(d, { N: 100, lvl: 0.618, exit: 'fail' })]];
 const fx2 = (d) => [['fib382', fibPos(d, { N: 100, lvl: 0.382, exit: 'fail' })], ['fib618', fibPos(d, { N: 100, lvl: 0.618, exit: 'fail' })]];
-const VARIANTS = (process.env.SET === 'ideas') ? [
+const sma200x = (d) => { const s2 = sma(d.C, Math.round(200 * 1440 / d.min)); return [['sma200', Uint8Array.from(d.C, (c, i) => (isNaN(s2[i]) ? 1 : c > s2[i] ? 1 : 0))]]; };
+const VARIANTS = (process.env.SET === 'beat') ? [
+  ['Temel profil (sayfa)', PB],
+  ['A + Al-tut uzmanı', { ...PB, hold: true }],
+  ['B Varsayılan yatırımda: al %50, sat %30', { ...PB, buyAt: 0.5, sellAt: 0.3 }],
+  ['B2 Varsayılan yatırımda: al %50, sat %20', { ...PB, buyAt: 0.5, sellAt: 0.2 }],
+  ['A+B Al-tut uzmanı + al %50, sat %30', { ...PB, hold: true, buyAt: 0.5, sellAt: 0.3 }],
+  ['A+B2 Al-tut uzmanı + al %50, sat %20', { ...PB, hold: true, buyAt: 0.5, sellAt: 0.2 }],
+  ['A+B2 Nakitsiz', { ...PB, cash: false, hold: true, buyAt: 0.5, sellAt: 0.2 }],
+  ['X1 A+B2 Nakitsiz + SMA200 trend uzmanı', { ...PB, cash: false, hold: true, buyAt: 0.5, sellAt: 0.2, extra: sma200x }],
+  ['X2 Al-tut + SMA200 uzmanı, al %50 sat %30, nakitsiz', { ...PB, cash: false, hold: true, buyAt: 0.5, sellAt: 0.3, extra: sma200x }],
+  ['X3 A+B2 + SMA200 uzmanı (Nakit var)', { ...PB, hold: true, buyAt: 0.5, sellAt: 0.2, extra: sma200x }],
+] : (process.env.SET === 'ideas') ? [
   ['Temel profil', PB],
   ['1a Oynaklık hedefi %60', { ...PB, volTarget: 0.6 }],
   ['1b Oynaklık hedefi %80', { ...PB, volTarget: 0.8 }],

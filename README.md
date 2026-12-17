@@ -40,7 +40,7 @@ Bot 1 yıl önceki güne gider ve bugüne kadar mum mum ilerler. **Hiçbir an ge
 - **Dokuz "uzman" dinler:** 5 klasik strateji, Perry Kaufman'ın iki yöntemi (KAMA + gürültü filtresi; EMA + Verimlilik Oranı filtresi), çevrimiçi öğrenen bir lojistik regresyon modeli (ML) ve **Nakit**. Nakit uzmanı, hiçbir strateji çalışmazken "dışarıda kal" seçeneğini öğrenebilmesini sağlar.
 - **Güveni kendi besler:** Her uzmanın gerçekleşen getirisini üstel unutmalı bir skorla izler; hafıza mum periyodundan bağımsız olarak takvim süresine göre ayarlanır. Güven ağırlıklarını softmax ile günceller ve ağırlıklı oyla işlem yapar.
 - **Kripto profili:** Alımlar Kaufman rejim kapısından geçer (ER(20) > 0,4 ve fiyat > KAMA); kapı kapanınca pozisyondan çıkar. Yeni alım için ayrıca günlük trend onayı gerekir: son kapanmış günlük mum 50 günlük ortalamanın üstünde olmalı. ML'in özellikleri arasında yönlü ER, KAMA'ya uzaklık ve KAMA eğimi vardır. Model, "gidiş-dönüş komisyonundan fazla yükselir mi?" sorusunu öğrenir. Mum periyodu seçilebilir: 1 saat ile 1 gün arası, önerilen 8 saat.
-- **Günlük piyasa profili** (hisse, endeks, döviz, emtia): Aynı uzmanlar ve Nakit kullanılır; rejim kapısı yoktur, çünkü günlük hisse verisinde fazla seçici kaldı.
+- **Günlük piyasa profili** (hisse, endeks, döviz, emtia): "Varsayılan olarak yatırımda" çalışır. Nakit yerine "Al ve tut" uzmanı vardır; bot oy %50'yi geçince alır, ancak oy %20'ye inince satar. Rejim kapısı yoktur, çünkü günlük hisse verisinde fazla seçici kaldı.
 - **Ön eğitim** (varsayılan açık): İşleme başlamadan önceki yılın verisiyle, yine geleceği görmeden öğrenir.
 - **Sonuç:** "1 yıl önce başlasaydı bugün ne kadar olurdu" hesabını verir. Bunu al ve tut, her uzmanın tek başına sonucu, maksimum geri çekilme ve modelin yön tahmini isabetiyle karşılaştırır.
 
@@ -49,6 +49,14 @@ Bu yapılandırma çevrimdışı geri testlerle seçildi: [analysis/xrp/RAPOR.md
 Stratejiler: hareketli ortalama kesişimi (9/21), RSI (14), MACD (12/26/9), Bollinger bantları (20, 2σ), Kaufman KAMA + gürültü filtresi, EMA 9/21 + Kaufman ER filtresi ve ilk dört göstergenin oylamasıyla karma skor. Komisyon, zarar durdur ve kâr al ayarlanabilir. Bot yalnızca alım yönlü işlem yapar (açığa satış yok) ve her alımda nakdin tamamını kullanır.
 
 Bot gerçek emir göndermez; tamamen sanal parayla oynanan bir simülasyondur ve yalnızca sayfa açıkken çalışır.
+
+## Hisse Rotasyonu
+
+`assets/rotation.js` seçilen BIST veya ABD hisseleri arasında momentum rotasyonunu son bir yıl için geri test eder.
+- **Kural:** Her hafta (veya ay) son 6 ayda (veya 1 ya da 3 ayda) en çok yükselen K hisse eşit ağırlıkla tutulur. Yalnızca alım yapılır, açığa satış yoktur.
+- **Karşılaştırma:** Aynı hisselerin eşit ağırlıkla alınıp tutulduğu sepet.
+- **Gösterilenler:** Bugünkü sıralama ve sonraki dengelemede yapılacak işlem (Tut / Al / Sat).
+- **Varsayılan ayar:** 6 ay, 2 hisse, haftalık. 3 yıllık analizle seçildi: `analysis/xrp/RAPOR.md` bölüm 10.
 
 ## Yayınlama (GitHub Pages)
 
@@ -91,6 +99,7 @@ index.html                    Sayfa
 assets/style.css              Stil (açık/koyu tema)
 assets/app.js                 Uygulama: veri yükleme, tablo, grafik, canlı akış, çevirici
 assets/bot.js                 Al-Sat Botu: göstergeler, stratejiler, işlem motoru, öğrenen bot
+assets/rotation.js            Hisse Rotasyonu: seçilen hisseler arasında momentum rotasyonu
 analysis/xrp/                 Çevrimdışı XRP analizi (betikler + RAPOR.md; siteye yayınlanmaz)
 data/markets.json             Actions tarafından üretilen veri (depodaki kopya örnektir)
 scripts/fetch_markets.py      Veri toplayıcı (yalnızca Python standart kütüphanesi)

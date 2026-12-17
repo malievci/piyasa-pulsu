@@ -457,3 +457,23 @@ button, input, select { font: inherit; color: inherit; }
   .sum-list { columns: 1; }
   .xtable { min-width: 560px; }
 }
+
+/* ---------- Hisse rotasyonu ---------- */
+.nav-bot + .nav-bot { margin-left: 0; }
+.field-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rot-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; margin-top: 4px; }
+.rot-pick { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.rot-pick input { accent-color: var(--accent); }
+.rot-links { display: flex; gap: 12px; margin-top: 4px; }
+.link-sm { background: none; border: 0; padding: 0; color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; }
+.link-sm:hover { text-decoration: underline; }
+#rot h4 { margin: 18px 0 8px; }
+.rtable td:nth-child(3) { width: auto; min-width: 0; }
+.rtable td.num, .rtable th.num { text-align: right; }
+.rtable .up, .rot-ev .up { color: var(--up); }
+.rtable .down { color: var(--down); }
+.rot-ev th:nth-child(1), .rot-ev td:nth-child(1) { width: 110px; }
+.rot-ev th:nth-child(2), .rot-ev td:nth-child(2) { width: auto; white-space: normal; }
+.rot-ev th:nth-child(3), .rot-ev td:nth-child(3) { width: 34%; white-space: normal; }
+.rot-ev th:nth-child(4), .rot-ev td:nth-child(4) { width: 130px; text-align: right; }
+.rot-ev th:nth-child(5), .rot-ev td:nth-child(5) { width: auto; }
