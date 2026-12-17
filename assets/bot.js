@@ -96,6 +96,69 @@
     }
     return { mid, up, lo };
   }
+  // Kaufman Verimlilik Oranı (ER): net hareket / toplam yol. 1 = kusursuz trend, 0 = saf gürültü
+  function erArr(c, n = 20) {
+    const out = new Array(c.length).fill(null);
+    let path = 0;
+    for (let i = 1; i < c.length; i++) {
+      path += Math.abs(c[i] - c[i - 1]);
+      if (i > n) path -= Math.abs(c[i - n] - c[i - n - 1]);
+      if (i >= n) out[i] = path > 0 ? Math.abs(c[i] - c[i - n]) / path : 0;
+    }
+    return out;
+  }
+  // Kaufman Uyarlanabilir Hareketli Ortalama (KAMA): verimli piyasada hızlı, gürültüde yavaş
+  function kamaArr(c, n = 20, fast = 2, slow = 30) {
+    const e = erArr(c, n);
+    const out = new Array(c.length).fill(null);
+    const fs = 2 / (fast + 1);
+    const ss = 2 / (slow + 1);
+    let k = null;
+    for (let i = 0; i < c.length; i++) {
+      if (e[i] == null) continue;
+      if (k == null) { k = c[i]; out[i] = k; continue; }
+      k += (e[i] * (fs - ss) + ss) ** 2 * (c[i] - k);
+      out[i] = k;
+    }
+    return out;
+  }
+  // Kaufman'ın KAMA dönüş kuralı + gürültü filtresi: filtre = kf × σ(ΔKAMA, 20).
+  // KAMA son dibinden filtreyi aşacak kadar yükselince al, son tepesinden o kadar düşünce sat.
+  function kamaFilterPos(c, kf = 1) {
+    const k = kamaArr(c, 20);
+    const pos = new Uint8Array(c.length);
+    let s = 0;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = 0; i < c.length; i++) {
+      if (i >= 35 && k[i] != null && k[i - 20] != null) {
+        let mu = 0;
+        for (let j = i - 19; j <= i; j++) mu += k[j] - k[j - 1];
+        mu /= 20;
+        let v = 0;
+        for (let j = i - 19; j <= i; j++) v += (k[j] - k[j - 1] - mu) ** 2;
+        const f = kf * Math.sqrt(v / 20);
+        lo = Math.min(lo, k[i]); hi = Math.max(hi, k[i]);
+        if (s === 0 && k[i] - lo > f) { s = 1; hi = k[i]; } else if (s === 1 && hi - k[i] > f) { s = 0; lo = k[i]; }
+      }
+      pos[i] = s;
+    }
+    return pos;
+  }
+  // EMA 9/21 trendi + Kaufman ER filtresi: yalnızca verimli (gürültüsüz) hareketlerde gir
+  function emaErPos(c, th = 0.3) {
+    const a = emaArr(c, 9);
+    const b = emaArr(c, 21);
+    const e = erArr(c, 20);
+    const pos = new Uint8Array(c.length);
+    let s = 0;
+    for (let i = 35; i < c.length; i++) {
+      if (a[i] < b[i]) s = 0;
+      else if (s === 0 && e[i] > th) s = 1;
+      pos[i] = s;
+    }
+    return pos;
+  }
   const last = (a) => a[a.length - 1];
   const prev = (a) => a[a.length - 2];
 
@@ -172,6 +235,43 @@
         if (p < l) return { signal: 'buy', chips, reason: 'Fiyat alt Bollinger bandının altında: aşırı düşüş' };
         if (p > m) return { signal: 'sell', chips, reason: 'Fiyat orta bandın üstünde: ortalamaya dönüş gerçekleşti', soft: true };
         return { signal: null, chips, wait: 'Fiyat bantların içinde; alt bant kırılımı bekleniyor' };
+      },
+    },
+    kama: {
+      name: 'Kaufman KAMA + gürültü filtresi (20, 1σ)',
+      desc: 'Kaufman\'ın uyarlanabilir ortalaması (KAMA) piyasa verimliyken hızlanır, gürültülüyken yavaşlar. KAMA son dibinden 1σ\'lık gürültü filtresini aşacak kadar yükselince alır, son tepesinden o kadar düşünce satar.',
+      run(c) {
+        const pos = kamaFilterPos(c);
+        const k = last(kamaArr(c, 20));
+        const e = last(erArr(c, 20));
+        const on = last(pos) === 1;
+        const changed = pos.length > 1 && pos[pos.length - 2] !== last(pos);
+        const chips = [
+          { label: 'KAMA 20', value: fmtV(k) },
+          { label: 'Kaufman ER', value: e == null ? '—' : nf(2).format(e), tone: e > 0.4 ? 'up' : null },
+          { label: 'KAMA yönü', value: on ? 'Yukarı' : 'Aşağı', tone: on ? 'up' : 'down' },
+        ];
+        return on
+          ? { signal: 'buy', chips, reason: changed ? 'KAMA dibinden gürültü filtresini aşarak yükseldi' : 'KAMA yükseliş yönünde' }
+          : { signal: 'sell', chips, reason: changed ? 'KAMA tepesinden gürültü filtresini aşarak düştü' : 'KAMA düşüş yönünde' };
+      },
+    },
+    emaer: {
+      name: 'EMA 9/21 + Kaufman ER filtresi',
+      desc: 'EMA 9, EMA 21\'in üstündeyken yalnızca Kaufman Verimlilik Oranı (ER 20) 0,3\'ü aşınca, yani hareket gürültü değil gerçek bir trendse alır. EMA 9, EMA 21\'in altına inince satar.',
+      run(c) {
+        const pos = emaErPos(c);
+        const e = last(erArr(c, 20));
+        const a = last(emaArr(c, 9));
+        const b = last(emaArr(c, 21));
+        const chips = [
+          { label: 'EMA 9', value: fmtV(a) },
+          { label: 'EMA 21', value: fmtV(b) },
+          { label: 'Kaufman ER', value: e == null ? '—' : nf(2).format(e), tone: e > 0.3 ? 'up' : 'down' },
+        ];
+        if (last(pos) === 1) return { signal: 'buy', chips, reason: `EMA trendi yukarı ve ER ${nf(2).format(e)}: verimli hareket` };
+        if (a < b) return { signal: 'sell', chips, reason: 'EMA 9, EMA 21\'in altında: trend aşağı' };
+        return { signal: null, chips, wait: `EMA trendi yukarı ama ER ${e == null ? '—' : nf(2).format(e)}: hareket gürültülü, girişi bekliyor` };
       },
     },
     combo: {
@@ -305,11 +405,12 @@
   function pushBar(t, close) {
     S.closes.push(close);
     S.times.push(t);
-    if (S.closes.length > MAX_BARS) { S.closes.shift(); S.times.shift(); }
+    if (S.mode !== 'learn' && S.closes.length > MAX_BARS) { S.closes.shift(); S.times.shift(); }
   }
   function pushEquity(t) {
     S.equity.push([t, value(), bhValue()]);
-    if (S.equity.length > 3000) S.equity.splice(0, S.equity.length - 3000);
+    const cap = S.mode === 'learn' ? 20000 : 3000;
+    if (S.equity.length > cap) S.equity.splice(0, S.equity.length - cap);
   }
 
   /* ---------- Canlı mod ---------- */
@@ -382,58 +483,107 @@
   }
 
   /* ---------- Öğrenen bot (1 yıl önceden bugüne, geleceği bilmeden) ----------
-   * Altı "uzman" her gün pozisyon önerir: 5 kural tabanlı strateji + çevrimiçi
-   * lojistik regresyon (ML). Bot, her uzmanın yakın geçmişteki GERÇEKLEŞEN getirisine
-   * göre güven ağırlıklarını günceller (üstel unutmalı skor + softmax) ve ağırlıklı
-   * oylamayla alır/satar. ML modeli her gün, bir önceki günkü tahmininin sonucunu
-   * görerek (yalnızca geçmiş veriyle) kendini günceller. Hiçbir adımda gelecek veri
-   * kullanılmaz: t günündeki karar yalnızca 0..t kapanışlarına dayanır.
+   * Dokuz "uzman" her mumda pozisyon önerir: 5 kural stratejisi, 2 Kaufman stratejisi
+   * (KAMA + gürültü filtresi, EMA + ER filtresi), çevrimiçi lojistik regresyon (ML) ve
+   * hiçbir şey çalışmazken seçilebilen "Nakit". Bot her uzmanın GERÇEKLEŞEN getirisini
+   * üstel unutmalı bir skorla izler (hafıza takvim süresiyle tutarlı), güven ağırlıklarını
+   * softmax ile günceller ve ağırlıklı oylamayla alır/satar. Alımlar Kaufman rejim
+   * kapısından geçer: yalnızca ER(20) > 0,4 ve fiyat KAMA'nın üstündeyken; kapı kapanınca
+   * pozisyon kapatılır. ML, "komisyonu karşılayacak kadar yükselir mi?" sorusunu öğrenir.
+   *
+   * Göstergeler hız için tüm veri üzerinde bir kez hesaplanır, ama hepsi nedenseldir:
+   * i. değer yalnızca 0..i kapanışlarına bağlıdır. Hiçbir adımda gelecek veri kullanılmaz.
+   *
+   * İki profil (analysis/xrp/RAPOR.md'deki çevrimdışı geri testlerle seçildi):
+   *  - Kripto: rejim kapısı + ML'e Kaufman özellikleri + maliyet duyarlı etiket
+   *    (XRP/BTC/ETH × 1 sa–1 gün: 15 kombinasyonun 14'ünde eski sürümden iyi)
+   *  - Günlük hisse/endeks/döviz/emtia: Kaufman uzmanları + Nakit, kapı yok
+   *    (14 varlıkta ortalama getiri %8,9 → %15,0; günlük veride kapı fazla seçici kaldı)
    */
   const EXPERTS = [
-    { id: 'sma', name: 'SMA kesişimi' },
-    { id: 'rsi', name: 'RSI' },
-    { id: 'macd', name: 'MACD' },
-    { id: 'boll', name: 'Bollinger' },
-    { id: 'combo', name: 'Karma skor' },
-    { id: 'ml', name: 'Öğrenen model (ML)' },
+    { id: 'sma', name: 'SMA kesişimi', cls: 'c1' },
+    { id: 'rsi', name: 'RSI', cls: 'c2' },
+    { id: 'macd', name: 'MACD', cls: 'c3' },
+    { id: 'boll', name: 'Bollinger', cls: 'c4' },
+    { id: 'combo', name: 'Karma skor', cls: 'c5' },
+    { id: 'kama', name: 'Kaufman KAMA', cls: 'c6' },
+    { id: 'emaer', name: 'EMA + Kaufman ER', cls: 'c7' },
+    { id: 'ml', name: 'Öğrenen model (ML)', cls: 'c8' },
+    { id: 'cash', name: 'Nakit', cls: 'cx' },
   ];
   const LEARN = {
-    decay: 0.97, // skor hafızası (~33 işlem günü yarı ömür)
+    decayPerDay: 0.97, // skor hafızası: ~23 günlük yarı ömür, mum periyodundan bağımsız
     temp: 25, // skor farkının güvene etkisi
     lr: 0.05, // ML öğrenme hızı
     l2: 0.001, // ML düzenlileştirme
     buyAt: 0.55, // ağırlıklı oy eşiği: alım
     sellAt: 0.45, // ağırlıklı oy eşiği: satış
+    erGate: 0.4, // Kaufman rejim kapısı: ER(20) eşiği
   };
-  const NFEAT = 8;
+  const LEARN_TF_MIN = { '1h': 60, '4h': 240, '8h': 480, '12h': 720, '1d': 1440 };
+  const TF_LABEL = { '1h': '1 saat', '4h': '4 saat', '8h': '8 saat', '12h': '12 saat', '1d': '1 gün' };
+  const NFEAT = 11; // en çok; günlük profil ilk 8 özelliği kullanır
+  const PROFILES = {
+    crypto: { name: 'Kripto profili', gate: true, kaufFeat: true, costLabel: true },
+    daily: { name: 'Günlük piyasa profili', gate: false, kaufFeat: false, costLabel: false },
+  };
+  const BN_REST = 'https://data-api.binance.vision/api/v3';
   const sigmoid = (z) => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
 
-  function learnFeatures(c) {
+  // Tüm uzman pozisyonlarını ve ML özelliklerini nedensel olarak önceden hesapla
+  function precomputeLearn(c) {
     const n = c.length;
-    const p = c[n - 1];
-    const ret = (k) => (n > k ? p / c[n - 1 - k] - 1 : 0);
-    const r = last(rsiArr(c, 14));
+    const s9 = smaArr(c, 9);
+    const s21 = smaArr(c, 21);
+    const r14 = rsiArr(c, 14);
     const { m, sig } = macdArr(c);
-    const f9 = last(smaArr(c, 9));
-    const s21 = last(smaArr(c, 21));
-    const { up, lo } = bollArr(c);
-    const pb = last(up) > last(lo) ? (p - last(lo)) / (last(up) - last(lo)) : 0.5;
-    let vol = 0;
-    if (n > 21) {
-      const rs = [];
-      for (let i = n - 20; i < n; i++) rs.push(c[i] / c[i - 1] - 1);
-      const mu = rs.reduce((a, b) => a + b, 0) / rs.length;
-      vol = Math.sqrt(rs.reduce((a, b) => a + (b - mu) ** 2, 0) / rs.length);
+    const { mid: m20, up, lo } = bollArr(c);
+    const k20 = kamaArr(c, 20);
+    const e20 = erArr(c, 20);
+    const st = (fn) => {
+      const p = new Uint8Array(n);
+      let s = 0;
+      for (let i = WARMUP; i < n; i++) { const r = fn(i); if (r === 1) s = 1; else if (r === 0) s = 0; p[i] = s; }
+      return p;
+    };
+    const pb = (i) => (up[i] > lo[i] ? (c[i] - lo[i]) / (up[i] - lo[i]) : 0.5);
+    const pos = {
+      sma: st((i) => (s9[i] > s21[i] ? 1 : 0)),
+      rsi: st((i) => (r14[i] < 30 ? 1 : r14[i] > 70 ? 0 : -1)),
+      macd: st((i) => (m[i] > sig[i] ? 1 : 0)),
+      boll: st((i) => (c[i] < lo[i] ? 1 : c[i] > m20[i] ? 0 : -1)),
+      combo: st((i) => {
+        const sc = (s9[i] > s21[i] ? 1 : -1) + (m[i] > sig[i] ? 1 : -1) + (r14[i] < 35 ? 1 : r14[i] > 65 ? -1 : 0) + (pb(i) < 0.15 ? 1 : pb(i) > 0.85 ? -1 : 0);
+        return sc >= 2 ? 1 : sc <= -2 ? 0 : -1;
+      }),
+      kama: kamaFilterPos(c),
+      emaer: emaErPos(c),
+    };
+    const feat = new Array(n).fill(null);
+    for (let i = WARMUP; i < n; i++) {
+      const p = c[i];
+      const ret = (q) => p / c[i - q] - 1;
+      let mu = 0;
+      for (let j = i - 19; j <= i; j++) mu += c[j] / c[j - 1] - 1;
+      mu /= 20;
+      let vol = 0;
+      for (let j = i - 19; j <= i; j++) vol += (c[j] / c[j - 1] - 1 - mu) ** 2;
+      feat[i] = [
+        ret(1), ret(5), ret(20), (r14[i] - 50) / 50, ((m[i] - sig[i]) / p) * 100, s9[i] / s21[i] - 1, pb(i) - 0.5, Math.sqrt(vol / 20),
+        e20[i] * Math.sign(p - c[i - 20]), // yönlü Kaufman ER
+        p / k20[i] - 1, // KAMA'ya uzaklık
+        (k20[i] / k20[i - 1] - 1) * 100, // KAMA eğimi
+      ].map((x) => (isFinite(x) ? x : 0));
     }
-    return [ret(1), ret(5), ret(20), (r - 50) / 50, ((last(m) - last(sig)) / p) * 100, f9 / s21 - 1, pb - 0.5, vol];
+    return { pos, feat, k20, e20 };
   }
 
   // Çevrimiçi standartlaştırma (Welford): yalnızca bugüne kadar görülen değerlerle
   function standardize(L, raw) {
     L.cnt++;
     const out = [];
-    for (let k = 0; k < NFEAT; k++) {
-      const x = isFinite(raw[k]) ? raw[k] : 0;
+    for (let k = 0; k < L.nf; k++) {
+      const x = raw[k];
       const d = x - L.mean[k];
       L.mean[k] += d / L.cnt;
       L.m2[k] += d * (x - L.mean[k]);
@@ -444,13 +594,32 @@
     return out;
   }
 
+  // Binance mumlarını sayfalayarak indir (istek başına en çok 1000 mum)
+  async function klinesRange(sym, interval, fromMs) {
+    const out = [];
+    let t = fromMs;
+    for (let guard = 0; guard < 40; guard++) {
+      const r = await fetch(`${BN_REST}/klines?symbol=${sym}&interval=${interval}&startTime=${t}&limit=1000`);
+      if (!r.ok) throw new Error(`Binance HTTP ${r.status}`);
+      const rows = await r.json();
+      for (const k of rows) out.push([k[0], +k[4], k[6]]);
+      if (rows.length < 1000) break;
+      t = rows[rows.length - 1][0] + 1;
+    }
+    return out;
+  }
+
   async function prepareLearn() {
     let data;
     if (S.item.kind === 'crypto') {
-      data = (await PP.klines(S.symbol, '1d', 1000)).slice(-731);
-      data.pop(); // bugünkü mum henüz kapanmadı; yerine canlı fiyatı koy
-      data.push([Date.now(), S.item.price || last(data)[1]]);
+      S.barMin = LEARN_TF_MIN[S.learnTf] || 240;
+      const rows = await klinesRange(S.symbol, S.learnTf, Date.now() - 730 * 864e5 - (WARMUP + 5) * S.barMin * 60e3);
+      const now = Date.now();
+      data = rows.filter((k) => k[2] < now).map((k) => [k[0], k[1]]); // yalnızca kapanmış mumlar
+      data.push([now, S.item.price || last(data)[1]]); // son nokta: güncel fiyat
     } else {
+      S.barMin = 1440;
+      S.learnTf = '1d';
       data = S.item.hist.slice();
     }
     const oneYearAgo = Date.now() - 365 * 864e5;
@@ -469,11 +638,18 @@
     S.data = data;
     S.idx = 0;
     S.firstT = data[startIdx][0];
+    const profile = S.item.kind === 'crypto' ? PROFILES.crypto : PROFILES.daily;
+    const nf = profile.kaufFeat ? NFEAT : 8;
     S.L = {
       startIdx,
-      w: new Array(NFEAT + 1).fill(0),
-      mean: new Array(NFEAT).fill(0),
-      m2: new Array(NFEAT).fill(0),
+      profile,
+      nf,
+      pre: precomputeLearn(data.map((p) => p[1])),
+      decay: LEARN.decayPerDay ** (S.barMin / 1440),
+      labelThr: profile.costLabel ? 2 * S.fee : 0, // kripto: gidiş-dönüş komisyonundan büyük yükseliş
+      w: new Array(nf + 1).fill(0),
+      mean: new Array(nf).fill(0),
+      m2: new Array(nf).fill(0),
       cnt: 0,
       prevX: null,
       prevP: null,
@@ -486,59 +662,54 @@
       exTrades: Object.fromEntries(EXPERTS.map((e) => [e.id, 0])),
       weightHist: [],
       vote: 0,
+      gate: false,
       tradeStarted: false,
     };
   }
 
   function learnStep() {
     const L = S.L;
+    const P = L.pre;
     const i = S.idx;
     const [t, c] = S.data[i];
-    const prevC = S.closes.length ? last(S.closes) : null;
+    const prevC = i > 0 ? S.data[i - 1][1] : null;
     pushBar(t, c);
     S.lastPrice = c;
     S.lastTime = t;
     const trading = i >= L.startIdx;
     const learning = S.pretrain || trading;
 
-    // 1) Dünkü kararların sonucunu gör ve öğren
+    // 1) Önceki mumdaki kararların sonucunu gör ve öğren
     if (prevC != null && learning) {
       const r = c / prevC - 1;
       for (const e of EXPERTS) {
         const er = L.pos[e.id] * r;
-        L.scores[e.id] = L.scores[e.id] * LEARN.decay + er;
+        L.scores[e.id] = L.scores[e.id] * L.decay + er;
         if (L.tradeStarted) L.exEq[e.id] *= 1 + er;
       }
       if (L.prevX) {
-        const y = r > 0 ? 1 : 0;
-        const hit = (L.prevP > 0.5) === (y === 1);
+        const y = r > L.labelThr ? 1 : 0;
+        const hit = (L.prevP > 0.5) === (r > 0);
         L.total++; if (hit) L.hits++;
         if (L.tradeStarted) { L.tTotal++; if (hit) L.tHits++; }
-        for (let k = 0; k <= NFEAT; k++) L.w[k] += LEARN.lr * ((y - L.prevP) * L.prevX[k] - LEARN.l2 * L.w[k]);
+        for (let k = 0; k <= L.nf; k++) L.w[k] += LEARN.lr * ((y - L.prevP) * L.prevX[k] - LEARN.l2 * L.w[k]);
       }
     }
-    if (S.closes.length < WARMUP) { S.idx++; return; }
+    if (i < WARMUP) { S.idx++; return; }
 
-    // 2) Uzmanların bugünkü görüşleri (yalnızca bugüne kadarki kapanışlar)
-    const views = {};
-    const setPos = (id, np) => {
-      if (np !== L.pos[id]) {
-        if (learning) L.scores[id] -= S.fee;
-        if (L.tradeStarted) { L.exEq[id] *= 1 - S.fee; L.exTrades[id]++; }
-      }
-      L.pos[id] = np;
-    };
-    for (const e of EXPERTS) {
-      if (e.id === 'ml') continue;
-      const res = STRATEGIES[e.id].run(S.closes);
-      views[e.id] = res;
-      setPos(e.id, res.signal === 'buy' ? 1 : res.signal === 'sell' ? 0 : L.pos[e.id]);
-    }
-    const x = standardize(L, learnFeatures(S.closes));
+    // 2) Uzmanların bu mumdaki görüşleri
+    const x = standardize(L, P.feat[i]);
     const p = sigmoid(L.w.reduce((a, wk, k) => a + wk * x[k], 0));
     if (learning) { L.prevX = x; L.prevP = p; }
     L.lastP = p;
-    setPos('ml', L.total >= 10 && p > 0.5 ? 1 : 0);
+    for (const e of EXPERTS) {
+      const np = e.id === 'ml' ? (L.total >= 10 && p > 0.5 ? 1 : 0) : e.id === 'cash' ? 0 : P.pos[e.id][i];
+      if (np !== L.pos[e.id]) {
+        if (learning) L.scores[e.id] -= S.fee;
+        if (L.tradeStarted) { L.exEq[e.id] *= 1 - S.fee; L.exTrades[e.id]++; }
+      }
+      L.pos[e.id] = np;
+    }
 
     // 3) Güven ağırlıkları: skorların softmax'ı
     if (learning) {
@@ -550,6 +721,9 @@
     }
     const vote = EXPERTS.reduce((a, e) => a + L.weights[e.id] * L.pos[e.id], 0);
     L.vote = vote;
+    const er = P.e20[i];
+    const kama = P.k20[i];
+    L.gate = !L.profile.gate || (er > LEARN.erGate && c > kama);
 
     // 4) İşlem (yalnızca 1 yıl önceki başlangıçtan itibaren)
     if (trading) {
@@ -565,15 +739,21 @@
         .sort((a, b) => L.weights[b.id] - L.weights[a.id]).slice(0, 2)
         .map((e) => `${e.name} %${nf(0).format(L.weights[e.id] * 100)}`).join(', ');
       const voteTxt = `Ağırlıklı oy %${nf(0).format(vote * 100)} al`;
+      const gateTxt = `Kaufman ER ${er == null ? '—' : nf(2).format(er)}${er > LEARN.erGate ? ' > ' : ' ≤ '}${nf(1).format(LEARN.erGate)}, fiyat KAMA'nın ${c > kama ? 'üstünde' : 'altında'}`;
       let text;
       let tone = null;
       if (vote < LEARN.buyAt) S.armed = true;
-      if (vote >= LEARN.buyAt && S.qty === 0 && S.armed) {
-        buy(c, t, `${voteTxt} (en güvendikleri: ${backers})`);
-        text = `ALDI: ${voteTxt}`; tone = 'up';
-      } else if (vote <= LEARN.sellAt && S.qty > 0) {
+      if (S.qty === 0 && vote >= LEARN.buyAt && S.armed && L.gate) {
+        buy(c, t, `${voteTxt} (en güvendikleri: ${backers})${L.profile.gate ? `; rejim kapısı açık: ${gateTxt}` : ''}`);
+        text = `ALDI: ${voteTxt}${L.profile.gate ? ', Kaufman rejim kapısı açık' : ''}`; tone = 'up';
+      } else if (S.qty > 0 && vote <= LEARN.sellAt) {
         sell(c, t, `${voteTxt}; çoğunluk nakitte kalmayı öneriyor (${backers})`);
         text = `SATTI: ${voteTxt}`; tone = 'down';
+      } else if (S.qty > 0 && !L.gate) {
+        sell(c, t, `Kaufman rejim kapısı kapandı: ${gateTxt}`);
+        text = 'SATTI: Kaufman rejim kapısı kapandı (hareket gürültüye döndü ya da fiyat KAMA altına indi)'; tone = 'down';
+      } else if (S.qty === 0 && vote >= LEARN.buyAt && !L.gate) {
+        text = `Uzmanlar al diyor (${voteTxt}) ama rejim kapısı kapalı: ${gateTxt}`;
       } else {
         text = S.qty > 0 ? `Pozisyonda kalıyor: ${voteTxt}` : `Nakitte bekliyor: ${voteTxt}`;
       }
@@ -581,11 +761,12 @@
         t,
         text,
         tone,
-        chips: EXPERTS.map((e) => ({
-          label: e.id === 'ml' ? `ML (olasılık %${nf(0).format(p * 100)})` : e.name,
-          value: `${L.pos[e.id] ? '▲ Al' : '■ Nakit'} · %${nf(0).format(L.weights[e.id] * 100)}`,
-          tone: L.pos[e.id] ? 'up' : null,
-        })),
+        chips: (L.profile.gate ? [{ label: 'Rejim kapısı', value: `${L.gate ? 'Açık' : 'Kapalı'} · ER ${er == null ? '—' : nf(2).format(er)}`, tone: L.gate ? 'up' : 'down' }] : [])
+          .concat(EXPERTS.map((e) => ({
+            label: e.id === 'ml' ? `ML (olasılık %${nf(0).format(p * 100)})` : e.name,
+            value: `${L.pos[e.id] ? '▲ Al' : '■ Nakit'} · %${nf(0).format(L.weights[e.id] * 100)}`,
+            tone: L.pos[e.id] ? 'up' : null,
+          }))),
       };
       pushEquity(t);
       L.weightHist.push([t, EXPERTS.map((e) => L.weights[e.id])]);
@@ -595,7 +776,7 @@
 
   function startLearn() {
     const instant = S.speed === 0;
-    const perTick = instant ? 25 : Math.max(1, Math.round(S.speed / 30));
+    const perTick = instant ? 40 : Math.max(1, Math.round(S.speed / 30));
     const delay = instant ? 0 : Math.max(16, 1000 / Math.min(S.speed, 30));
     replayTimer = setInterval(() => {
       // Ön eğitim (işlem yok) 10 kat hızlı geçer
@@ -611,7 +792,7 @@
   function finishLearn() {
     const L = S.L;
     const v = value();
-    const best = EXPERTS.slice().sort((a, b) => L.exEq[b.id] - L.exEq[a.id])[0];
+    const best = EXPERTS.filter((e) => e.id !== 'cash').sort((a, b) => L.exEq[b.id] - L.exEq[a.id])[0];
     S.summary = {
       from: S.firstT,
       value: v,
@@ -655,18 +836,18 @@
       );
     }
     $('#botMlAcc').textContent = L.total
-      ? `ML isabeti: %${nf(1).format((L.hits / L.total) * 100)} (${L.total} günde öğrendi${L.tTotal ? `; işlem döneminde %${nf(1).format((L.tHits / L.tTotal) * 100)}` : ''})`
+      ? `ML isabeti: %${nf(1).format((L.hits / L.total) * 100)} (${L.total} mumda öğrendi${L.tTotal ? `; işlem döneminde %${nf(1).format((L.tHits / L.tTotal) * 100)}` : ''})`
       : 'ML modeli henüz öğrenmeye başlamadı';
     $('#botExperts').replaceChildren(...EXPERTS.map((e, k) => {
       const w = L.weights[e.id] * 100;
       const exPct = (L.exEq[e.id] / S.capital - 1) * 100;
       return h('tr', null,
-        h('td', null, h('span', { class: 'ex-name' }, h('i', { class: `sw c${k + 1}` }), e.name)),
+        h('td', null, h('span', { class: 'ex-name' }, h('i', { class: `sw ${e.cls}` }), e.name)),
         h('td', { class: L.pos[e.id] ? 'up' : 'flat', text: L.pos[e.id] ? '▲ Al' : '■ Nakitte' }),
-        h('td', null, h('div', { class: 'wbar' }, h('span', { class: `c${k + 1}`, style: `width:${Math.max(1, w).toFixed(1)}%` }), h('b', { text: `%${nf(0).format(w)}` }))),
+        h('td', null, h('div', { class: 'wbar' }, h('span', { class: e.cls, style: `width:${Math.max(1, w).toFixed(1)}%` }), h('b', { text: `%${nf(0).format(w)}` }))),
         h('td', { class: `num ${L.tradeStarted ? (exPct >= 0 ? 'up' : 'down') : ''}`, text: L.tradeStarted ? `${money(L.exEq[e.id])} (${pctFmt(exPct)})` : '—' }));
     }));
-    $('#botWLegend').replaceChildren(...EXPERTS.map((e, k) => h('span', { class: 'lg' }, h('i', { class: `sw c${k + 1}` }), e.name)));
+    $('#botWLegend').replaceChildren(...EXPERTS.map((e) => h('span', { class: 'lg' }, h('i', { class: `sw ${e.cls}` }), e.name)));
     if (performance.now() - lastWeightDraw > 350 || !S.running) {
       lastWeightDraw = performance.now();
       stackChart($('#botWChart'), L.weightHist);
@@ -676,6 +857,17 @@
 
   // %100 yığılmış alan grafiği: uzman güven ağırlıklarının zaman içindeki payı
   function stackChart(box, hist) {
+    if (hist.length > 160) {
+      // Okunabilirlik için dönem ortalamalarına indir (en çok ~160 dilim)
+      const size = Math.ceil(hist.length / 160);
+      const out = [];
+      for (let i = 0; i < hist.length; i += size) {
+        const chunk = hist.slice(i, i + size);
+        const avg = chunk[0][1].map((_, k) => chunk.reduce((a, r) => a + r[1][k], 0) / chunk.length);
+        out.push([chunk[chunk.length - 1][0], avg]);
+      }
+      hist = out;
+    }
     if (hist.length < 2) { box.replaceChildren(h('div', { class: 'chart-msg', text: 'İşlem dönemi başlayınca güven dağılımı burada çizilecek.' })); return; }
     const W = Math.max(260, box.clientWidth);
     const H = box.clientHeight || 190;
@@ -691,7 +883,7 @@
       const upper = hist.map((row, i) => lower[i] + row[1][k]);
       let d = hist.map((row, i) => `${i ? 'L' : 'M'}${X(row[0]).toFixed(1)},${Y(upper[i]).toFixed(1)}`).join('');
       for (let i = hist.length - 1; i >= 0; i--) d += `L${X(hist[i][0]).toFixed(1)},${Y(lower[i]).toFixed(1)}`;
-      svg.append(sv('path', { d: `${d}Z`, class: `area c${k + 1}` }));
+      svg.append(sv('path', { d: `${d}Z`, class: `area ${EXPERTS[k].cls}` }));
       upper.forEach((v, i) => { lower[i] = v; });
     }
     for (const v of [0, 0.5, 1]) {
@@ -721,7 +913,7 @@
       const cx = X(hist[i][0]);
       xh.setAttribute('x1', cx); xh.setAttribute('x2', cx); xh.setAttribute('visibility', 'visible');
       tip.replaceChildren(...EXPERTS.map((ex, k) => h('div', { class: 'tip-row' },
-        h('i', { class: `sw c${k + 1}` }), h('strong', { text: `%${nf(0).format(hist[i][1][k] * 100)}` }), h('span', { text: ` ${ex.name}` }))),
+        h('i', { class: `sw ${ex.cls}` }), h('strong', { text: `%${nf(0).format(hist[i][1][k] * 100)}` }), h('span', { text: ` ${ex.name}` }))),
       h('span', { class: 'tip-date', text: PP.dtDate.format(hist[i][0]) }));
       tip.hidden = false;
       const tw = tip.offsetWidth;
@@ -747,6 +939,7 @@
       sl: Math.max(0, num('#botSL', 0)) / 100,
       tp: Math.max(0, num('#botTP', 0)) / 100,
       pretrain: $('#botPretrain').checked,
+      learnTf: $('#botLearnTf').value,
     };
   }
 
@@ -901,10 +1094,11 @@
     $('#botIntervalField').hidden = mode !== 'live';
     $('#botSpeedField').hidden = mode === 'live';
     $('#botPretrainField').hidden = mode !== 'learn';
+    $('#botLearnTfField').hidden = !(mode === 'learn' && isCrypto);
     $('#botStrategyField').hidden = mode === 'learn';
     $('#botStratDesc').hidden = mode === 'learn';
     $('#botModeHint').textContent = mode === 'learn'
-      ? '1 yıl önceki güne gider ve bugüne kadar gün gün ilerler; hiçbir gün geleceği görmez. 5 strateji ile kendi kendine öğrenen bir ML modelini "uzman" olarak dinler, her birinin gerçekleşen başarısına göre güvenini günceller ve ağırlıklı oylamayla alıp satar. Sonunda bugün ne kadar kazanmış olacağını hesaplar.'
+      ? `1 yıl önceki güne gider ve bugüne kadar ${isCrypto ? 'mum mum' : 'gün gün'} ilerler; hiçbir an geleceği görmez. 7 strateji (2'si Kaufman), kendi kendine öğrenen bir ML modeli ve "Nakit" seçeneğini uzman olarak dinler, her birinin gerçekleşen başarısına göre güvenini günceller ve ağırlıklı oylamayla alıp satar. ${isCrypto ? 'Kriptoda alımlar ayrıca Kaufman rejim kapısından geçer (ER > 0,4 ve fiyat KAMA üstünde).' : 'Bu varlıkta günlük mumlar kullanılır; rejim kapısı günlük hisse verisinde fazla seçici kaldığı için kapalıdır.'} Sonunda bugün ne kadar kazanmış olacağını hesaplar.`
       : mode === 'live'
       ? 'Gerçek zamanlı Binance fiyatlarıyla çalışır; her mum kapanışında analiz yapıp karar verir. Siz durdurana kadar devam eder; sayfa yenilense de kaldığı yerden sürer.'
       : isCrypto
@@ -990,7 +1184,7 @@
   function renderStatus() {
     const el = $('#botStatus');
     if (!S) { el.replaceChildren(); return; }
-    const strat = S.mode === 'learn' ? 'Öğrenen bot (6 uzman, ağırlıklı oylama)' : STRATEGIES[S.strategy].name;
+    const strat = S.mode === 'learn' ? `Öğrenen bot (9 uzman${S.L && S.L.profile.gate ? ' + Kaufman rejim kapısı' : ''})` : STRATEGIES[S.strategy].name;
     let text;
     let cls;
     if (S.running && S.mode === 'live') {
@@ -1003,8 +1197,8 @@
       const pre = S.idx < S.L.startIdx;
       const date = S.lastTime ? PP.dtDate.format(S.lastTime) : '';
       text = pre
-        ? `Ön eğitim (işlem yok, yalnızca öğreniyor) · ${S.code} · ${date} · ${S.idx}/${S.L.startIdx} gün`
-        : `Öğrenerek işlem yapıyor · ${S.code} · ${date} · ${S.idx - S.L.startIdx}/${S.data.length - S.L.startIdx} gün`;
+        ? `Ön eğitim (işlem yok, yalnızca öğreniyor) · ${S.code} · ${TF_LABEL[S.learnTf] || ''} mumlar · ${date} · ${S.idx}/${S.L.startIdx} mum`
+        : `Öğrenerek işlem yapıyor · ${S.code} · ${TF_LABEL[S.learnTf] || ''} mumlar · ${date} · ${S.idx - S.L.startIdx}/${S.data.length - S.L.startIdx} mum`;
     } else if (S.running) {
       cls = 'live';
       const total = S.data ? S.data.length - WARMUP : 0;
@@ -1051,7 +1245,12 @@
       $('#botEqChart').replaceChildren();
       return;
     }
-    const n = Math.min(S.times.length, S.mode === 'live' ? 240 : 400);
+    let n = Math.min(S.times.length, S.mode === 'live' ? 240 : 400);
+    if (S.mode === 'learn' && S.firstT) {
+      // Öğrenen mod: işlem döneminin tamamı + başlangıçtan önce kısa bir bağlam
+      const k = S.times.findIndex((t) => t >= S.firstT);
+      n = k < 0 ? Math.min(S.times.length, 400) : S.times.length - Math.max(0, k - 60);
+    }
     const pricePts = [];
     for (let i = S.times.length - n; i < S.times.length; i++) pricePts.push([S.times[i], S.closes[i]]);
     if (S.mode === 'live' && S.lastTime && S.lastTime > last(pricePts)[0]) pricePts.push([S.lastTime, S.lastPrice]);

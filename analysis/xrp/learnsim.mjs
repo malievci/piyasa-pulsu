@@ -1,0 +1,162 @@
+// Sayfadaki "Öğrenen bot"un birebir çevrimdışı benzetimi + iyileştirme varyantları
+// Her şey nedensel: t mumundaki karar yalnızca 0..t kapanışlarını kullanır.
+import * as Lb from './lib.mjs';
+const { FEE, TEST_START, MID, END, resample, sma, ema, rsi, rollStd, er, kama, stateful, idxAt } = Lb;
+
+/* ---- Sayfadaki 5 kural uzmanı (bot.js ile aynı mantık) ---- */
+function pageExperts(d) {
+  const c = d.C, n = c.length;
+  const s9 = sma(c, 9), s21 = sma(c, 21), r14 = rsi(c, 14), m20 = sma(c, 20), sd = rollStd(c, m20, 20);
+  const e12 = ema(c, 12), e26 = ema(c, 26); const m = new Float64Array(n); for (let i = 0; i < n; i++) m[i] = e12[i] - e26[i]; const sg = ema(m, 9);
+  const ok = (i) => i >= 35;
+  return {
+    sma: stateful(n, (i) => (!ok(i) ? 0 : s9[i] > s21[i] ? 1 : 0)),
+    rsi: stateful(n, (i) => (!ok(i) ? 0 : r14[i] < 30 ? 1 : r14[i] > 70 ? 0 : -1)),
+    macd: stateful(n, (i) => (!ok(i) ? 0 : m[i] > sg[i] ? 1 : 0)),
+    boll: stateful(n, (i) => (!ok(i) ? 0 : c[i] < m20[i] - 2 * sd[i] ? 1 : c[i] > m20[i] ? 0 : -1)),
+    combo: stateful(n, (i) => { if (!ok(i)) return 0; const up = m20[i] + 2 * sd[i], lo = m20[i] - 2 * sd[i]; const pb = up > lo ? (c[i] - lo) / (up - lo) : 0.5; const sc = (s9[i] > s21[i] ? 1 : -1) + (m[i] > sg[i] ? 1 : -1) + (r14[i] < 35 ? 1 : r14[i] > 65 ? -1 : 0) + (pb < 0.15 ? 1 : pb > 0.85 ? -1 : 0); return sc >= 2 ? 1 : sc <= -2 ? 0 : -1; }),
+    _ind: { s9, s21, r14, m, sg, m20, sd },
+  };
+}
+/* ---- Kaufman uzmanları ---- */
+function kaufmanExperts(d) {
+  const c = d.C, n = c.length;
+  const k = kama(c, 20), e20 = er(c, 20), a = ema(c, 9), b = ema(c, 21);
+  const dk = new Float64Array(n); for (let i = 1; i < n; i++) dk[i] = k[i] - k[i - 1];
+  let lo = Infinity, hi = -Infinity;
+  const kamaF = stateful(n, (i, s) => {
+    if (isNaN(k[i]) || i < 35) return 0;
+    let mu = 0; for (let j = i - 19; j <= i; j++) mu += dk[j]; mu /= 20; let v = 0; for (let j = i - 19; j <= i; j++) v += (dk[j] - mu) ** 2; const f = Math.sqrt(v / 20);
+    lo = Math.min(lo, k[i]); hi = Math.max(hi, k[i]);
+    if (s === 0 && k[i] - lo > f) { hi = k[i]; return 1; }
+    if (s === 1 && hi - k[i] > f) { lo = k[i]; return 0; }
+    return -1;
+  });
+  const emaEr = stateful(n, (i, st) => { if (i < 35 || isNaN(e20[i])) return 0; if (a[i] < b[i]) return 0; if (st === 0 && a[i] > b[i] && e20[i] > 0.3) return 1; return -1; });
+  return { kama: kamaF, emaEr, _k: k, _er: e20 };
+}
+
+/* ---- Özellikler ---- */
+function features(d, base, kauf, i, extra) {
+  const c = d.C, p = c[i];
+  const ret = (q) => (i >= q ? p / c[i - q] - 1 : 0);
+  const { s9, s21, r14, m, sg, m20, sd } = base._ind;
+  const up = m20[i] + 2 * sd[i], lo = m20[i] - 2 * sd[i];
+  const pb = up > lo ? (p - lo) / (up - lo) : 0.5;
+  let vol = 0; if (i > 21) { let mu = 0; for (let j = i - 19; j <= i; j++) mu += c[j] / c[j - 1] - 1; mu /= 20; for (let j = i - 19; j <= i; j++) vol += (c[j] / c[j - 1] - 1 - mu) ** 2; vol = Math.sqrt(vol / 20); }
+  const f = [ret(1), ret(5), ret(20), (r14[i] - 50) / 50, ((m[i] - sg[i]) / p) * 100, s9[i] / s21[i] - 1, pb - 0.5, vol];
+  if (extra) {
+    const k = kauf._k, e = kauf._er;
+    const sgn = Math.sign(c[i] - c[i - 20] || 0);
+    f.push(e[i] * sgn, p / k[i] - 1, i > 0 ? (k[i] / k[i - 1] - 1) * 100 : 0); // yönlü ER, KAMA'ya uzaklık, KAMA eğimi
+  }
+  return f.map((x) => (isFinite(x) ? x : 0));
+}
+
+/* ---- Öğrenen bot ---- */
+function runLearner(d, opt) {
+  const c = d.C, n = c.length;
+  const base = pageExperts(d), kauf = kaufmanExperts(d);
+  const experts = [['sma', base.sma], ['rsi', base.rsi], ['macd', base.macd], ['boll', base.boll], ['combo', base.combo]];
+  if (opt.kaufman) experts.push(['kama', kauf.kama], ['emaEr', kauf.emaEr]);
+  const ML = experts.length; experts.push(['ml', new Uint8Array(n)]);
+  if (opt.cash) experts.push(['cash', new Uint8Array(n)]);
+  const K = experts.length;
+  const NF = opt.kaufman && opt.mlFeat ? 11 : 8;
+  const w = new Float64Array(NF + 1), mean = new Float64Array(NF), m2 = new Float64Array(NF); let cnt = 0;
+  const score = new Float64Array(K), pos = new Uint8Array(K), wt = new Float64Array(K).fill(1 / K);
+  const decay = opt.timeDecay ? Math.pow(0.97, d.min / 1440) : 0.97;
+  const labelThr = opt.costLabel ? 2 * FEE : 0;
+  const a = idxAt(d.T, TEST_START), mid = idxAt(d.T, MID);
+  let prevX = null, prevP = 0.5, seen = 0;
+  let cash = 1, qty = 0, entry = 0, armed = true, trades = 0, wins = 0, entryCost = 0;
+  let eq = 1, peak = 1, dd = 0, eqMid = NaN, hits = 0, tot = 0;
+  for (let i = 1; i < n; i++) {
+    const r = c[i] / c[i - 1] - 1;
+    // 1) dünü öğren
+    for (let k = 0; k < K; k++) score[k] = score[k] * decay + pos[k] * r;
+    if (prevX) {
+      const y = r > labelThr ? 1 : 0;
+      if (i > a) { tot++; if ((prevP > 0.5) === (r > 0)) hits++; }
+      for (let k = 0; k <= NF; k++) w[k] += opt.lr * ((y - prevP) * prevX[k] - 0.001 * w[k]);
+      seen++;
+    }
+    if (i < 35) continue;
+    // 2) uzman görüşleri
+    for (let k = 0; k < K; k++) {
+      let np;
+      if (k === ML) {
+        const raw = features(d, base, kauf, i, opt.kaufman && opt.mlFeat);
+        cnt++; const x = [];
+        for (let j = 0; j < NF; j++) { const dd0 = raw[j] - mean[j]; mean[j] += dd0 / cnt; m2[j] += dd0 * (raw[j] - mean[j]); const s = cnt > 2 ? Math.sqrt(m2[j] / (cnt - 1)) : 1; x.push(Math.max(-4, Math.min(4, s > 0 ? (raw[j] - mean[j]) / s : 0))); }
+        x.push(1);
+        let z = 0; for (let j = 0; j <= NF; j++) z += w[j] * x[j];
+        const p = 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
+        prevX = x; prevP = p;
+        np = seen >= 10 && p > (opt.mlThr ?? 0.5) ? 1 : 0;
+      } else if (experts[k][0] === 'cash') np = 0;
+      else np = experts[k][1][i];
+      if (np !== pos[k]) score[k] -= FEE;
+      pos[k] = np;
+    }
+    // 3) güven
+    let mx = -Infinity; for (let k = 0; k < K; k++) mx = Math.max(mx, score[k] * opt.temp);
+    let sum = 0; for (let k = 0; k < K; k++) { wt[k] = Math.exp(score[k] * opt.temp - mx); sum += wt[k]; }
+    let vote = 0; for (let k = 0; k < K; k++) { wt[k] /= sum; vote += wt[k] * pos[k]; }
+    // 4) işlem (test yılı)
+    if (i < a) continue;
+    if (i === a) { cash = 1; qty = 0; eq = 1; peak = 1; }
+    const price = c[i];
+    let gateOk = true;
+    if (opt.erGate) gateOk = kauf._er[i] > opt.erGate && price > kauf._k[i];
+    if (vote < 0.55) armed = true;
+    if (qty === 0 && vote >= 0.55 && armed && gateOk) { entryCost = cash; qty = (cash * (1 - FEE)) / price; cash = 0; trades++; entry = price; }
+    else if (qty > 0 && (vote <= 0.45 || (opt.gateExit && !gateOk))) { cash = qty * price * (1 - FEE); qty = 0; if (cash > entryCost) wins++; }
+    eq = cash + qty * price; peak = Math.max(peak, eq); dd = Math.min(dd, eq / peak - 1);
+    if (i === mid - 1) eqMid = eq;
+  }
+  return { ret: eq - 1, is: eqMid - 1, oos: eq / eqMid - 1, dd, trades, win: trades ? wins / trades : 0, acc: tot ? hits / tot : 0 };
+}
+
+const BASE7 = { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: true };
+const VARIANTS = (process.env.SET === 'daily') ? [
+  ['V0 mevcut sayfa', { temp: 25, lr: 0.05 }],
+  ['V2 + Nakit + Kaufman uzmanları', { temp: 25, lr: 0.05, cash: true, kaufman: true }],
+  ['V4 + ML özellikleri + maliyet etiketi', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true }],
+  ['V4 Nakitsiz', { temp: 25, lr: 0.05, kaufman: true, mlFeat: true, costLabel: true }],
+  ['V4 + kapı ER>0,2 (çıkış dahil)', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, erGate: 0.2, gateExit: true }],
+  ['V7 kapı ER>0,4', { ...BASE7, erGate: 0.4 }],
+] : (process.env.SET === 'robust') ? [
+  ['V0 mevcut sayfa', { temp: 25, lr: 0.05 }],
+  ['V7 tüm iyileştirmeler', BASE7],
+  ['V8 = V7 − zaman tutarlı hafıza', { ...BASE7, timeDecay: false }],
+  ['V8 kapı ER>0,2', { ...BASE7, timeDecay: false, erGate: 0.2 }],
+  ['V8 kapı ER>0,4', { ...BASE7, timeDecay: false, erGate: 0.4 }],
+  ['V7 kapı ER>0,2', { ...BASE7, erGate: 0.2 }],
+  ['V7 kapı ER>0,4', { ...BASE7, erGate: 0.4 }],
+] : [
+  ['V0 mevcut sayfa', { temp: 25, lr: 0.05 }],
+  ['V1 + Nakit uzmanı', { temp: 25, lr: 0.05, cash: true }],
+  ['V2 + Kaufman uzmanları (KAMA filtre, EMA+ER)', { temp: 25, lr: 0.05, cash: true, kaufman: true }],
+  ['V3 + ML\'ye ER/KAMA özellikleri', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true }],
+  ['V4 + maliyet duyarlı etiket', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true }],
+  ['V5 + zaman tutarlı hafıza', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true }],
+  ['V6 + Kaufman rejim kapısı (ER>0,3 ve fiyat>KAMA)', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: false }],
+  ['V7 V6 + kapı çıkışı da yönetir', { temp: 25, lr: 0.05, cash: true, kaufman: true, mlFeat: true, costLabel: true, timeDecay: true, erGate: 0.3, gateExit: true }],
+];
+const TFS = (process.env.TFS || '15,60,240,480,720,1440').split(',').map(Number);
+const tfName = (m) => (m < 60 ? `${m} dk` : m < 1440 ? `${m / 60} saat` : '1 gün');
+const p = (x) => (x * 100).toFixed(1).padStart(7) + '%';
+const out = [];
+for (const m of TFS) {
+  const d = resample(m);
+  const a = idxAt(d.T, TEST_START);
+  console.log(`\n=== ${tfName(m)} (al-tut ${p(d.C[d.C.length - 1] / d.C[a - 1] - 1)}) ===`);
+  for (const [name, opt] of VARIANTS) {
+    const r = runLearner(d, opt);
+    out.push({ tf: m, name, ...r });
+    console.log(name.padEnd(50), 'yıl', p(r.ret), 'IS', p(r.is), 'OOS', p(r.oos), 'DD', p(r.dd), 'işlem', String(r.trades).padStart(4), 'kazanan', (r.win * 100).toFixed(0).padStart(3) + '%', 'ML yön isabeti', (r.acc * 100).toFixed(1) + '%');
+  }
+}
+import { writeFileSync } from 'node:fs';
+writeFileSync(new URL('./learn_results.json', import.meta.url), JSON.stringify(out));

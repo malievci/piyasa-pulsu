@@ -7,7 +7,7 @@
   <meta name="description" content="BIST, döviz, altın, emtia, ABD hisseleri ve kripto paralar için gerçek piyasa verileri ve grafikler.">
   <meta name="theme-color" content="#0c0e12">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 20h5l3-9 5 14 3-8h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="assets/style.css?v=4">
+  <link rel="stylesheet" href="assets/style.css?v=7">
   <script>
     (function () {
       try { var t = localStorage.getItem('pp-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
@@ -127,6 +127,15 @@
             <input type="checkbox" id="botPretrain" checked>
             <span>Ön eğitim: işleme başlamadan önceki yılın verisiyle (yine geleceği görmeden) öğrensin</span>
           </label>
+          <label class="field" id="botLearnTfField" hidden><span>Mum periyodu (öğrenen bot)</span>
+            <select id="botLearnTf">
+              <option value="1h">1 saat</option>
+              <option value="4h" selected>4 saat (önerilen)</option>
+              <option value="8h">8 saat</option>
+              <option value="12h">12 saat</option>
+              <option value="1d">1 gün</option>
+            </select>
+          </label>
           <label class="field" id="botIntervalField"><span>Mum periyodu (analiz sıklığı)</span>
             <select id="botInterval">
               <option value="1m" selected>1 dakika</option>
@@ -211,7 +220,7 @@
     <p class="muted">Bu sayfadaki bilgiler yatırım tavsiyesi değildir.</p>
   </footer>
 
-  <script src="assets/app.js?v=4" defer></script>
-  <script src="assets/bot.js?v=4" defer></script>
+  <script src="assets/app.js?v=7" defer></script>
+  <script src="assets/bot.js?v=7" defer></script>
 </body>
 </html>

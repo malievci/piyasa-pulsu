@@ -35,14 +35,18 @@ Hiçbir API anahtarı gerekmez.
 
 ### Öğrenen bot (1 yıl önceden bugüne)
 
-Bot 1 yıl önceki güne gider ve bugüne kadar gün gün ilerler. **Hiçbir gün geleceği görmez:** t günündeki karar yalnızca o güne kadarki kapanışlara dayanır.
+Bot 1 yıl önceki güne gider ve bugüne kadar mum mum ilerler. **Hiçbir an geleceği görmez:** t anındaki karar yalnızca o ana kadarki kapanışlara dayanır.
 
-- Altı "uzmanı" dinler: 5 kural tabanlı strateji ve çevrimiçi öğrenen bir lojistik regresyon modeli (ML). Model 8 özellik kullanır: 1, 5 ve 20 günlük getiri, RSI, MACD histogramı, SMA oranı, Bollinger %B ve volatilite. Her gün bir önceki günkü tahmininin sonucunu görerek kendini günceller.
-- Her uzmanın gerçekleşen getirisini üstel unutmalı bir skorla izler (yakın geçmiş daha ağır basar). Güven ağırlıklarını bu skorların softmax'ıyla günceller, ağırlıklı oy %55'i geçince alır, %45'in altına inince satar.
-- **Ön eğitim** (varsayılan açık): İşleme başlamadan önceki yılın verisiyle, yine geleceği görmeden öğrenir. Bu yüzden veri betiği 2 yıllık geçmiş çeker.
-- Sonunda "1 yıl önce başlasaydı bugün ne kadar olurdu" sonucunu verir. Bunu al ve tut, her stratejinin tek başına sonucu, maksimum geri çekilme ve modelin yön tahmini isabetiyle karşılaştırır.
+- **Dokuz "uzman" dinler:** 5 klasik strateji, Perry Kaufman'ın iki yöntemi (KAMA + gürültü filtresi; EMA + Verimlilik Oranı filtresi), çevrimiçi öğrenen bir lojistik regresyon modeli (ML) ve **Nakit**. Nakit uzmanı, hiçbir strateji çalışmazken "dışarıda kal" seçeneğini öğrenebilmesini sağlar.
+- **Güveni kendi besler:** Her uzmanın gerçekleşen getirisini üstel unutmalı bir skorla izler; hafıza mum periyodundan bağımsız olarak takvim süresine göre ayarlanır. Güven ağırlıklarını softmax ile günceller ve ağırlıklı oyla işlem yapar.
+- **Kripto profili:** Alımlar Kaufman rejim kapısından geçer (ER(20) > 0,4 ve fiyat > KAMA); kapı kapanınca pozisyondan çıkar. ML'in özellikleri arasında yönlü ER, KAMA'ya uzaklık ve KAMA eğimi vardır. Model, "gidiş-dönüş komisyonundan fazla yükselir mi?" sorusunu öğrenir. Mum periyodu seçilebilir: 1 saat ile 1 gün arası, önerilen 4 saat.
+- **Günlük piyasa profili** (hisse, endeks, döviz, emtia): Aynı uzmanlar ve Nakit kullanılır; rejim kapısı yoktur, çünkü günlük hisse verisinde fazla seçici kaldı.
+- **Ön eğitim** (varsayılan açık): İşleme başlamadan önceki yılın verisiyle, yine geleceği görmeden öğrenir.
+- **Sonuç:** "1 yıl önce başlasaydı bugün ne kadar olurdu" hesabını verir. Bunu al ve tut, her uzmanın tek başına sonucu, maksimum geri çekilme ve modelin yön tahmini isabetiyle karşılaştırır.
 
-Stratejiler: hareketli ortalama kesişimi (9/21), RSI (14), MACD (12/26/9), Bollinger bantları (20, 2σ) ve bu dört göstergenin oylamasıyla karma skor. Komisyon, zarar durdur ve kâr al ayarlanabilir. Bot yalnızca alım yönlü işlem yapar (açığa satış yok) ve her alımda nakdin tamamını kullanır.
+Bu yapılandırma çevrimdışı geri testlerle seçildi: [analysis/xrp/RAPOR.md](analysis/xrp/RAPOR.md). Rapor, XRP için 12 zaman dilimi × 34 stratejiyi ve BTC/ETH ile 14 hisse/endeks üzerindeki sağlamlık kontrollerini içerir.
+
+Stratejiler: hareketli ortalama kesişimi (9/21), RSI (14), MACD (12/26/9), Bollinger bantları (20, 2σ), Kaufman KAMA + gürültü filtresi, EMA 9/21 + Kaufman ER filtresi ve ilk dört göstergenin oylamasıyla karma skor. Komisyon, zarar durdur ve kâr al ayarlanabilir. Bot yalnızca alım yönlü işlem yapar (açığa satış yok) ve her alımda nakdin tamamını kullanır.
 
 Bot gerçek emir göndermez; tamamen sanal parayla oynanan bir simülasyondur ve yalnızca sayfa açıkken çalışır.
 
@@ -86,7 +90,8 @@ python -m http.server 8000           # http://localhost:8000
 index.html                    Sayfa
 assets/style.css              Stil (açık/koyu tema)
 assets/app.js                 Uygulama: veri yükleme, tablo, grafik, canlı akış, çevirici
-assets/bot.js                 Al-Sat Botu: göstergeler, stratejiler, işlem motoru
+assets/bot.js                 Al-Sat Botu: göstergeler, stratejiler, işlem motoru, öğrenen bot
+analysis/xrp/                 Çevrimdışı XRP analizi (betikler + RAPOR.md; siteye yayınlanmaz)
 data/markets.json             Actions tarafından üretilen veri (depodaki kopya örnektir)
 scripts/fetch_markets.py      Veri toplayıcı (yalnızca Python standart kütüphanesi)
 .github/workflows/pages.yml   Veri güncelleme ve Pages yayını
