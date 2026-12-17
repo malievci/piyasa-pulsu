@@ -29,6 +29,8 @@ TROY_OUNCE_G = 31.1034768
 
 # (grup kimliği, başlık, [(sembol, ad, birim)])
 # Birim: fiyatın yanında gösterilecek para birimi işareti; endeks ve paritelerde boş.
+VOLUME_GROUPS = {"bist", "us"}  # hacim yalnızca hisselerde saklanır (dosya boyutu)
+
 GROUPS = [
     ("indices", "Endeksler", [
         ("XU100.IS", "BIST 100", ""),
@@ -152,7 +154,10 @@ def parse(symbol: str, res: dict) -> dict | None:
     closes = quote.get("close") or []
     offset = int(meta.get("gmtoffset") or 0)
 
-    hist = [[int(t), float(c)] for t, c in zip(stamps, closes) if c is not None]
+    volumes = quote.get("volume") or [None] * len(stamps)
+    rows = [(int(t), float(c), int(v or 0)) for t, c, v in zip(stamps, closes, volumes) if c is not None]
+    hist = [[t, c] for t, c, _ in rows]
+    vol = [v for _, _, v in rows]  # günlük işlem hacmi (hisse rotasyonundaki hacim onayı için)
     price = meta.get("regularMarketPrice")
     if price is None and hist:
         price = hist[-1][1]
@@ -175,6 +180,7 @@ def parse(symbol: str, res: dict) -> dict | None:
         hist[-1][1] = float(price)
     else:
         hist.append([mtime, float(price)])
+        vol.append(int(meta.get("regularMarketVolume") or 0))
 
     values = [c for _, c in hist]
     return {
@@ -189,6 +195,7 @@ def parse(symbol: str, res: dict) -> dict | None:
         "exchange": meta.get("fullExchangeName") or meta.get("exchangeName"),
         "time": mtime,
         "hist": [[t, rnd(c)] for t, c in hist],
+        "vol": vol,
     }
 
 
@@ -303,6 +310,8 @@ def main() -> int:
                 stale += 1
             if data is None:
                 continue
+            if gid not in VOLUME_GROUPS or not any(data.get("vol") or []):
+                data = {k: v for k, v in data.items() if k != "vol"}
             out_items.append({
                 "symbol": sym,
                 "code": short_code(sym),

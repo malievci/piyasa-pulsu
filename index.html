@@ -216,18 +216,19 @@
     </section>
     <section class="card bot" id="rot" aria-labelledby="rotTitle">
       <div class="bot-head">
-        <h2 id="rotTitle">Hisse Rotasyonu <span class="badge">Geri test · sanal para</span></h2>
-        <p class="muted">Tek bir hissenin al-sat zamanını tahmin etmek yerine, seçtiğiniz hisseler arasında son aylarda en güçlü olanları tutar ve onlar zayıfladığında daha güçlü olana geçer. Yalnızca alım yapar, açığa satış yoktur. Son bir yılda ne kazanırdı, aynı hisseleri eşit ağırlıkla alıp tutmakla karşılaştırır ve bugün hangi hisseleri tutacağını gösterir.</p>
+        <h2 id="rotTitle">Rotasyon <span class="badge">Geri test · sanal para</span></h2>
+        <p class="muted">Tek bir hissenin al-sat zamanını tahmin etmek yerine, seçtiğiniz hisseler arasında son aylarda en güçlü olanları tutar ve onlar zayıfladığında daha güçlü olana geçer. Kriptoda BTC dominansına bakarak altcoinler, BTC ve nakit arasında geçiş yapar. Yalnızca alım yapar, açığa satış yoktur. Son bir yılda ne kazanırdı, aynı hisseleri eşit ağırlıkla alıp tutmakla karşılaştırır ve bugün hangi hisseleri tutacağını gösterir.</p>
       </div>
       <div class="bot-grid">
         <form class="bot-form" id="rotForm" novalidate>
           <label class="field"><span>Piyasa</span><select id="rotMarket"></select></label>
           <div class="field">
-            <span>Hisseler <em id="rotCount" class="muted"></em></span>
+            <span><span id="rotPicksLabel">Hisseler</span> <em id="rotCount" class="muted"></em></span>
             <div class="rot-picks" id="rotPicks"></div>
             <div class="rot-links"><button type="button" class="link-sm" id="rotAll">Tümünü seç</button><button type="button" class="link-sm" id="rotNone">Temizle</button></div>
           </div>
-          <label class="field"><span>Güç ölçüsü (geçmiş getiri süresi)</span>
+          <p class="hint" data-crypto hidden>Her gün: BTC dominansı düşüyor ve altcoin piyasası yükselişteyse son 60 günün en güçlü altcoinleri; değilse BTC trendin üstündeyse BTC; o da değilse nakit (USDT). BTC her zaman dahildir.</p>
+          <label class="field" data-stock><span>Güç ölçüsü (geçmiş getiri süresi)</span>
             <select id="rotL">
               <option value="21">Son 1 ay</option>
               <option value="63">Son 3 ay</option>
@@ -235,7 +236,7 @@
             </select>
           </label>
           <div class="field-row two">
-            <label class="field"><span>Aynı anda tutulan</span>
+            <label class="field"><span id="rotKLabel">Aynı anda tutulan</span>
               <select id="rotK">
                 <option value="1">1 hisse</option>
                 <option value="2" selected>2 hisse</option>
@@ -243,7 +244,7 @@
                 <option value="5">5 hisse</option>
               </select>
             </label>
-            <label class="field"><span>Dengeleme</span>
+            <label class="field" data-stock><span>Dengeleme</span>
               <select id="rotR">
                 <option value="5" selected>Haftalık</option>
                 <option value="21">Aylık</option>
@@ -254,11 +255,14 @@
             <label class="field"><span>Sermaye <em id="rotCurLabel">(TRY)</em></span><input id="rotCapital" type="number" min="1" step="any" value="100000" inputmode="decimal"></label>
             <label class="field"><span>Komisyon %</span><input id="rotFee" type="number" min="0" max="5" step="0.01" value="0.1"></label>
           </div>
+          <label class="check" data-stock><input type="checkbox" id="rotDip" checked><span><strong>Dip payı:</strong> Sert düşüşten sonra dipten dönen (RSI 30'un altından yukarı çıkan) hisseye ayrı bir pay ver; en fazla 30 gün tutulur.</span></label>
+          <label class="check" data-stock><input type="checkbox" id="rotVol"><span><strong>Hacim onayı:</strong> Güçlü hisseler arasından önce hacmi de destekleyenleri (OBV yükselen) seç. Testte ABD'de yardımcı oldu, BIST'te getiriyi düşürdü.</span></label>
           <p class="error-msg" id="rotMsg" role="alert" hidden></p>
           <div class="bot-actions">
             <button type="submit" class="btn primary" id="rotRun">▶ Son 1 yılı test et</button>
           </div>
-          <p class="hint">Tek hisse yerine 2 hisse tutmak sonucu çok daha az şansa bağlı kılar; 1 hisse en yüksek getiriyi verebilir ama düşüşleri de en derindir. Geçmiş performans gelecekteki sonuçları göstermez.</p>
+          <p class="hint" data-crypto hidden>Gerçek dominans geçmişi ücretsiz kaynaklarda olmadığından karar, altcoinlerin BTC'ye göre gücünden hesaplanan bir vekille verilir; bugünkü gerçek dominans bilgi olarak gösterilir. Geçmiş performans gelecekteki sonuçları göstermez.</p>
+          <p class="hint" data-stock>Tek hisse yerine 2 hisse tutmak sonucu çok daha az şansa bağlı kılar; 1 hisse en yüksek getiriyi verebilir ama düşüşleri de en derindir. Geçmiş performans gelecekteki sonuçları göstermez.</p>
         </form>
         <div class="bot-main">
           <div class="bot-empty" id="rotEmpty">
@@ -266,24 +270,27 @@
             <ol>
               <li>Her hafta (veya ay) seçili hisselerin son 6 aydaki getirisi hesaplanır.</li>
               <li>En güçlü hisseler eşit ağırlıkla tutulur; listeden düşen satılıp yerine yükselen alınır.</li>
+              <li>Dip payı açıksa, sert düşüşten sonra dipten dönmeye başlayan bir hisse de ayrı bir payla alınır. Bu, testlerde getiriyi korurken düşüşleri azalttı.</li>
               <li>Karar yalnızca o güne kadarki kapanışlarla verilir; bot geleceği görmez. Her değişimde komisyon ödenir.</li>
             </ol>
+            <p class="muted small">Kripto seçeneği: son 3 yılın testinde BTC dominansına göre geçiş (en güçlü 3 altcoin) 3 yılda birleşik +%335 getirdi; BTC al-tut +%36, 10 coin sepeti +%9.</p>
             <p class="muted small">Son 3 yılın testinde 15 BIST hissesinde bu kural yılda ortalama +%36 getirdi; aynı hisseleri eşit ağırlıkla alıp tutmak +%23 getirdi. ABD hisselerinde sonuç kararsızdı: 10 hissenin tamamında sepetin gerisinde kaldı.</p>
           </div>
           <div id="rotDash" hidden>
             <div class="bot-status" id="rotStatus"></div>
+            <div class="reg-grid" id="rotRegime" hidden></div>
             <div class="kpis" id="rotKpis"></div>
             <div class="bchart-head"><h4>Portföy değeri</h4>
-              <span class="legend"><i class="key s-bot"></i> Rotasyon <i class="key s-bh"></i> Eşit ağırlıklı sepet <i class="key base-key"></i> Başlangıç</span></div>
+              <span class="legend"><i class="key s-bot"></i> Rotasyon <i class="key s-bh"></i> <span id="rotBhKey">Eşit ağırlıklı sepet</span> <i class="key base-key"></i> Başlangıç</span></div>
             <div class="bchart" id="rotEqChart"></div>
             <h4>Bugünkü sıralama</h4>
             <div class="table-wrap">
               <table class="xtable rtable">
-                <thead><tr><th>Hisse</th><th class="num">Güç (dönem getirisi)</th><th title="Bugünkü sıralamaya göre bir sonraki dengelemede yapılacak işlem">Sıradaki işlem</th><th class="num">Tutulduğu süre</th><th class="num">Yılın getirisi</th></tr></thead>
+                <thead><tr><th>Varlık</th><th class="num">Güç (dönem getirisi)</th><th title="Bugünkü sıralamaya göre bir sonraki dengelemede yapılacak işlem">Sıradaki işlem</th><th>Sinyaller</th><th class="num">Tutulduğu süre</th><th class="num">Yılın getirisi</th></tr></thead>
                 <tbody id="rotNow"></tbody>
               </table>
             </div>
-            <h4>Hisse değişimleri</h4>
+            <h4 id="rotEvTitle">Hisse değişimleri</h4>
             <div class="table-wrap">
               <table class="ttable rot-ev">
                 <thead><tr><th>Tarih</th><th>Tutulanlar (güç)</th><th>Değişiklik</th><th class="num">Portföy</th></tr></thead>
@@ -301,8 +308,8 @@
     <p class="muted">Bu sayfadaki bilgiler yatırım tavsiyesi değildir.</p>
   </footer>
 
-  <script src="assets/app.js?v=11" defer></script>
-  <script src="assets/bot.js?v=11" defer></script>
-  <script src="assets/rotation.js?v=11" defer></script>
+  <script src="assets/app.js?v=14" defer></script>
+  <script src="assets/bot.js?v=14" defer></script>
+  <script src="assets/rotation.js?v=14" defer></script>
 </body>
 </html>

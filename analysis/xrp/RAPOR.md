@@ -438,6 +438,121 @@ Betikler:
 - Son bir yılın sonucunu eşit ağırlıklı sepetle karşılaştırır.
 - Bugünkü sıralamayı ve sonraki dengelemede yapılacak işlemi (Tut / Al / Sat) gösterir.
 
+## 11. Sert düşüşte dipten dönüş ve hacim stratejileri
+
+Veri: 25 hisse (15 BIST + 10 ABD), günlük açılış/yüksek/düşük/kapanış ve hacim. `yahoo5y.py` artık hacmi de kaydediyor. Test: 3 yıl × 4 başlangıç = 300 deneme. İşlemler gün kapanışında, komisyon %0,11.
+
+**Tek hissede kurallar** (`dipvol.mjs`), yıllık ortalama:
+
+| Kural | Getiri | DD | Düşen yıllarda (al-tut −%12,4) | Yatırımda |
+|---|---|---|---|---|
+| Al-tut | +%25,0 | −%28,9 | −%12,4 | %100 |
+| Fiyat > SMA200 | +%14,1 | −%25,8 | −%15,7 | %71 |
+| **DIP2: RSI14 30'un altından dönüşte al, RSI > 70 veya 30 gün sonra sat** | +%7,5 | **−%10,2** | **+%5,4** | %15 |
+| DIP1: Zirveden −%25, 10 gün zirvesini aşınca al | +%1,9 | −%5,4 | −%0,1 | %9 |
+| DIP3: Hacim patlamalı sert düşüş günü sonrası dönüş | +%0,3 | −%5,8 | −%1,4 | %6 |
+| DIP5: SMA200 üstünde RSI2 < 10 | +%3,5 | −%13,7 | −%3,4 | %16 |
+| VOL1: 50 gün zirvesi + 1,5× hacim | +%6,7 | −%15,0 | −%7,0 | %28 |
+| VOL2: OBV > OBV-SMA50 ve fiyat > SMA50 | +%8,0 | −%23,2 | −%12,6 | %51 |
+| VOL3: Chaikin para akışı (CMF20) ±0,05 | +%9,9 | −%21,0 | −%6,3 | %44 |
+| VOL4: SMA200 + düşüşte hacim artışı (dağıtım) çıkışı | +%13,9 | −%25,6 | −%14,9 | %70 |
+| SMA200 üstü VEYA DIP2 | +%20,6 | −%27,0 | −%10,8 | %81 |
+
+- **Dipten dönüş (DIP2), zamanın yalnızca %15'inde pozisyonda kalıp düşen yıllarda bile kâr etti.** Tek başına al-tutun çok altında kalıyor, çünkü çoğu zaman nakitte. Asıl değeri, bir portföye eklenen ayrı bir pay olarak.
+- **Hacim kuralları tek başına zayıf.** Hiçbiri fiyat > SMA200 kuralını geçmedi.
+
+**Öğrenen bota uzman olarak eklemek** (`learnsim.mjs` SET=dipvol, `dipvol_learn.mjs`):
+
+| Uzman | Yıllık ortalama |
+|---|---|
+| Sayfa profili | +%15,4 |
+| + Dipten dönüş uzmanı | +%14,8 |
+| + OBV uzmanı | +%14,5 |
+| + CMF uzmanı | +%13,7 |
+| Üçü birlikte | +%13,5 |
+
+Al-tut aynı dönemde +%25,7. Hiçbir uzman botu iyileştirmediği için bota eklenmedi.
+
+**Rotasyona eklemek** (`dipvol_rot.mjs`; momentum 6 ay, haftalık):
+
+| Varyant (2 hisse) | BIST tümü | BIST 5'li sepetler | ABD tümü | ABD 5'li sepetler |
+|---|---|---|---|---|
+| Eşit ağırlıklı sepet | +%22,5 | +%20,1 | +%30,6 | +%30,0 |
+| Temel rotasyon | +%37,3 / DD −%23,1 | +%23,3 / −%26,5 / %56 | +%25,8 / −%35,6 | +%36,4 / −%27,8 / %47 |
+| **+ dip payı** | +%35,9 / **−%20,5** | **+%25,0 / −%24,9 / %62** | +%25,6 / **−%30,4** | **+%36,6 / −%25,8 / %59** |
+| + OBV hacim onayı | +%35,1 / −%24,7 | +%16,5 / −%28,6 / %40 | +%34,1 / −%30,2 | +%32,1 / −%26,7 / %44 |
+| + CMF hacim onayı | +%26,7 / −%23,1 | +%14,4 / −%28,2 / %33 | +%51,2 / −%28,7 | +%38,5 / −%26,9 / %53 |
+| + OBV + dip payı | +%34,8 / −%21,6 | +%19,5 / −%26,3 / %48 | +%33,4 / −%26,7 | +%31,9 / −%25,3 / %45 |
+
+Hücreler: yıllık getiri / ortalama en büyük düşüş / sepeti geçme oranı.
+- **Dip payı:** O gün dipten dönüş sinyali veren ve zirvesinden en çok düşmüş hisse ayrı bir eşit pay alır. Her iki piyasada getiriyi korudu, düşüşü 2–5 puan azalttı ve sepeti geçme oranını artırdı. Sayfada varsayılan olarak açık.
+- **Hacim onayı tutarsız:** ABD'de yardımcı oldu, BIST'te getiriyi belirgin biçimde düşürdü. Sayfada isteğe bağlı ve varsayılan olarak kapalı.
+
+**Sayfa:**
+- `scripts/fetch_markets.py` hisseler için günlük hacmi (`vol`) da kaydediyor.
+- Rotasyon bölümüne "Dip payı" ve "Hacim onayı" seçenekleri eklendi.
+- Bugünkü sıralama tablosu her hissenin dipten dönüş ve hacim durumunu gösteriyor.
+
+## 12. Altcoin trendi ve BTC dominansı (kripto, 3 yıl)
+
+**Veri:** 10 coin (BTC, ETH, BNB, SOL, XRP, DOGE, ADA, TRX, AVAX, LINK), Binance saatlik mumları, 2022-11'den bugüne.
+
+**Göstergeler** (`cryptomkt.mjs`; günlük ve nedensel, yalnızca kapanmış günler):
+- **Altcoin endeksi (USDT):** 9 altcoinin eşit ağırlıklı endeksi. 50 günlük ortalamanın üstündeyse altcoin piyasası yükselişte sayıldı.
+- **Alt/BTC endeksi:** Aynı altcoinlerin BTC cinsinden endeksi. Yükseliyorsa altcoinler BTC'den güçlü, yani **BTC dominansı düşüyor**.
+  - Gerçek dominans geçmişi ücretsiz kaynaklarda yok, bu yüzden vekil kullanıldı.
+  - Yıllık alt/BTC değişimi: 2023 −%8, 2024 +%14, 2025 −%27, 2026 −%2.
+
+**1) Öğrenen bota filtre olarak** (`learnsim.mjs` SET=dom, `domsum.mjs`; 8 saat, 10 coin × 3 yıl × 2 başlangıç):
+
+| Varyant | Yıllık ortalama | Altcoinler | BTC | Ort. düşüş | Temelden iyi / kötü |
+|---|---|---|---|---|---|
+| Sayfa kripto profili | +%15,9 | +%17,2 | +%4,0 | −%17,1 | — |
+| + Altcoin piyasası yükselişte (giriş) | +%15,1 | +%16,3 | +%3,9 | −%16,4 | 19 / 24 |
+| + Dominans uygun (giriş; alt için düşüş, BTC için yükseliş) | +%11,2 | +%11,8 | +%6,2 | −%15,1 | 25 / 33 |
+| + Altcoin piyasası + dominans (giriş) | +%11,5 | +%12,1 | +%6,0 | −%14,7 | 25 / 35 |
+| + Dominans ters dönünce sat (çıkış) | +%13,3 | +%13,9 | +%7,5 | −%17,0 | 28 / 26 |
+| + Altcoin piyasası giriş + çıkış | +%14,6 | +%15,7 | +%4,2 | −%16,5 | 23 / 20 |
+
+Al-tut aynı dönemde ortalama +%32,2 (yıllar: +%173 / −%31 / −%45).
+
+- **Botta etkisiz.** Bot zaten zamanın ~%7'sinde pozisyonda ve Kaufman kapısı bu dönemleri büyük ölçüde zaten eliyor. Filtreler işlemleri azalttı ama getiriyi de düşürdü.
+- BTC'de dominans filtresi küçük bir artış verdi (+%4 → +%6–7,5), ama yalnızca 6 denemeye dayanıyor. Bota eklenmedi.
+
+**2) Dominansa göre BTC / altcoin / nakit geçişi** (`domrot.mjs`, `domgrid.mjs`; günlük karar, komisyon %0,1, yalnızca tutulan coinler değişince işlem):
+- Dominans düşüyor ve altcoin piyasası yükselişte → son 60 günün en güçlü K altcoini.
+- Değilse BTC 50 günlük ortalamasının üstündeyse → BTC.
+- O da değilse → nakit.
+
+| Strateji (3 yıl × 4 başlangıç) | Yıllık ort. | 2024 / 2025 / 2026 | 3 yıl birleşik | Ort. düşüş |
+|---|---|---|---|---|
+| BTC al-tut | +%32,5 | +%145 / −%7 / −%40 | +%36 | −%35 |
+| 9 altcoin sepeti al-tut | +%31,1 | +%162 / −%22 / −%47 | +%9 | −%47 |
+| BTC > SMA50 ise BTC, değilse nakit | +%36,9 | +%95 / +%1 / +%15 | +%126 | −%22 |
+| Dominans geçişi, altcoin döneminde sepet | +%48,8 | +%122 / +%23 / +%2 | +%177 | −%30 |
+| **Dominans geçişi + en güçlü 3 alt (60 gün), sayfa** | **+%81,3** | **+%203 / +%33 / +%8** | **+%335** | **−%27** |
+| Dominans geçişi + en güçlü 2 alt (60 gün) | +%84,9 | +%213 / +%29 / +%13 | +%355 | −%27 |
+| Önceki coin rotasyonu (dominanssız, bölüm 7.4) | +%115,5 | +%409 / −%30 / −%32 | +%140 | −%47 |
+
+**Hassasiyet:**
+- 40–100 günlük ortalamaların hepsinde, "dominans geçişi + en güçlü 2–3 alt (60 gün)" aynı uzunluktaki "BTC > SMA" kuralını geçti: 3 yılda +%173 ile +%441 arası, BTC kuralında +%85 ile +%127 arası.
+- 30 günlük ortalama ve KAMA zayıf kaldı; 20 günlük ortalama ise BTC kuralının altında.
+- Haftalık karar günlüğe göre belirgin biçimde geride (sepet sürümü: 3 yılda +%138'e karşı +%177).
+
+**Sonuç:**
+- Dominans ve altcoin trendi, tek bir coinin al-sat zamanlamasını iyileştirmiyor.
+- Ama **hangi coinde olunacağına** karar vermekte güçlü bir sinyal. Önceki coin rotasyonu yalnızca 2024'te kazanmıştı. Dominans geçişi 3 yılın her birinde pozitif kaldı ve düşüşü yarıya indirdi.
+- **Uyarılar:**
+  - Coin listesi bugünün büyük coinlerinden oluşuyor (hayatta kalma yanlılığı).
+  - Ortalama uzunluğu bu 3 yıla bakılarak seçildi.
+  - Test 2023 sonrası tek bir boğa–ayı döngüsünü kapsıyor.
+
+**Sayfa:**
+- Rotasyon bölümüne "Kripto (BTC dominansına göre)" piyasası eklendi. Binance günlük mumlarıyla aynı vekili hesaplıyor ve günlük karar veriyor.
+- Bugünkü piyasa rejimini ve kararı gösteriyor.
+- CoinGecko'dan bugünkü gerçek BTC dominansını bilgi olarak gösteriyor.
+- Sayfadaki son yıl (18.12.2025 – 16.12.2026): rotasyon +%7,8, BTC al-tut −%48,6, 10 coin sepeti −%48,4. En büyük düşüş −%16; BTC'de −%56.
+
 ## Sınırlar
 
 - Üç yıl ve üç rejim (güçlü yükseliş, yatay/düşüş, sert düşüş) test edildi. Yükseliş yılında kapı, al-tutun belirgin şekilde gerisinde kalıyor.
@@ -488,5 +603,16 @@ node beatsum.mjs d_y5_BIMAS_IS
 # Hisse rotasyonu (önce: python -I yahoo5y.py THYAO.IS ... ^GSPC)
 node stockrot_test.mjs
 node stockrot_subsets.mjs
+
+# Dipten dönüş ve hacim
+node dipvol.mjs
+node dipvol_rot.mjs
+SUBSETS=1 node dipvol_rot.mjs
+node dipvol_learn.mjs
+
+# Altcoin trendi ve BTC dominansı (önce: node fetchk.mjs <COIN>USDT 1h 2022-11-01 <coin>usdt_1h3y.bin)
+node domsum.mjs
+DATA=btcusdt_1h3y.bin BARMIN=60 node domrot.mjs
+DATA=btcusdt_1h3y.bin BARMIN=60 node domgrid.mjs
 DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto SET=fib TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=B_xrp_2026.json node learnsim.mjs
 ```

@@ -50,13 +50,22 @@ Stratejiler: hareketli ortalama kesişimi (9/21), RSI (14), MACD (12/26/9), Boll
 
 Bot gerçek emir göndermez; tamamen sanal parayla oynanan bir simülasyondur ve yalnızca sayfa açıkken çalışır.
 
-## Hisse Rotasyonu
+## Rotasyon
 
 `assets/rotation.js` seçilen BIST veya ABD hisseleri arasında momentum rotasyonunu son bir yıl için geri test eder.
+
+Kripto seçeneği BTC dominansına göre geçiş yapar. Dominans için, altcoinlerin BTC cinsinden eşit ağırlıklı endeksi vekil olarak kullanılır.
+- Dominans düşüyor ve altcoin piyasası yükselişteyse son 60 günün en güçlü altcoinleri tutulur.
+- Değilse BTC 50 günlük ortalamasının üstündeyse BTC tutulur.
+- O da değilse nakitte (USDT) beklenir.
+- Bugünkü gerçek BTC dominansı CoinGecko'dan bilgi olarak gösterilir.
+- Analiz: RAPOR.md bölüm 12.
 - **Kural:** Her hafta (veya ay) son 6 ayda (veya 1 ya da 3 ayda) en çok yükselen K hisse eşit ağırlıkla tutulur. Yalnızca alım yapılır, açığa satış yoktur.
 - **Karşılaştırma:** Aynı hisselerin eşit ağırlıkla alınıp tutulduğu sepet.
 - **Gösterilenler:** Bugünkü sıralama ve sonraki dengelemede yapılacak işlem (Tut / Al / Sat).
-- **Varsayılan ayar:** 6 ay, 2 hisse, haftalık. 3 yıllık analizle seçildi: `analysis/xrp/RAPOR.md` bölüm 10.
+- **Dip payı (varsayılan açık):** Sert düşüşten sonra RSI 30'un altından dönen ve zirvesinden en çok düşmüş hisse ayrı bir pay alır; en fazla 30 gün tutulur.
+- **Hacim onayı (isteğe bağlı):** Momentum seçimini OBV'si yükselen hisselerle sınırlar. Hacim verisi `fetch_markets.py` tarafından yalnızca hisseler için (`vol`) kaydedilir.
+- **Varsayılan ayar:** 6 ay, 2 hisse, haftalık, dip payı açık. 3 yıllık analizle seçildi: `analysis/xrp/RAPOR.md` bölüm 10 ve 11.
 
 ## Yayınlama (GitHub Pages)
 
@@ -99,7 +108,7 @@ index.html                    Sayfa
 assets/style.css              Stil (açık/koyu tema)
 assets/app.js                 Uygulama: veri yükleme, tablo, grafik, canlı akış, çevirici
 assets/bot.js                 Al-Sat Botu: göstergeler, stratejiler, işlem motoru, öğrenen bot
-assets/rotation.js            Hisse Rotasyonu: seçilen hisseler arasında momentum rotasyonu
+assets/rotation.js            Rotasyon: hisselerde momentum, kriptoda BTC dominansına göre geçiş
 analysis/xrp/                 Çevrimdışı XRP analizi (betikler + RAPOR.md; siteye yayınlanmaz)
 data/markets.json             Actions tarafından üretilen veri (depodaki kopya örnektir)
 scripts/fetch_markets.py      Veri toplayıcı (yalnızca Python standart kütüphanesi)

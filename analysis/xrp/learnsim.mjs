@@ -3,6 +3,7 @@
 import * as Lb from './lib.mjs';
 import { fibPos, fibFeat, swings } from './fib.mjs';
 import { btcFilter, htfFilter, annVol } from './mtf.mjs';
+import { mktFilter, and } from './cryptomkt.mjs';
 const { FEE, TEST_START, MID, END, resample, sma, ema, rsi, rollStd, er, kama, stateful, idxAt } = Lb;
 
 /* ---- Sayfadaki 5 kural uzmanı (bot.js ile aynı mantık) ---- */
@@ -77,6 +78,7 @@ function runLearner(d, opt) {
   let prevX = null, prevP = 0.5, seen = 0;
   let cash = 1, qty = 0, entry = 0, armed = true, trades = 0, wins = 0, entryCost = 0, expo = 0, nT = 0;
   const filt = opt.filt ? opt.filt(d) : null;
+  const xf = opt.exitF ? opt.exitF(d) : null; // ayrı çıkış filtresi: 0 olunca sat
   const vol = opt.volTarget ? annVol(d, 30) : null;
   let eq = 1, peak = 1, dd = 0, eqMid = NaN, hits = 0, tot = 0;
   for (let i = 1; i < n; i++) {
@@ -125,7 +127,7 @@ function runLearner(d, opt) {
     if (opt.rec) { opt.rec.push([i, vote, gateOk ? 1 : 0, fOk ? 1 : 0]); continue; } // yalnızca kayıt: işlemi sltp.mjs / partial.mjs yapar
     const frac = vol ? Math.min(1, opt.volTarget / Math.max(1e-9, vol[i] || Infinity)) : 1;
     if (qty === 0 && vote >= BUY && armed && gateOk && fOk) { const inv = cash * frac; entryCost = inv; qty = (inv * (1 - FEE)) / price; cash -= inv; trades++; entry = price; }
-    else if (qty > 0 && (vote <= SELL || (opt.gateExit && !gateOk) || (opt.filtExit && !fOk) || (opt.exitKama && price < kauf._k[i]) || (sw && d.H[i] >= sw.H[i - 1] * 0.99 && price < sw.H[i - 1]))) { const got = qty * price * (1 - FEE); cash += got; qty = 0; if (got > entryCost) wins++; }
+    else if (qty > 0 && (vote <= SELL || (opt.gateExit && !gateOk) || (opt.filtExit && !fOk) || (xf && xf[i] === 0) || (opt.exitKama && price < kauf._k[i]) || (sw && d.H[i] >= sw.H[i - 1] * 0.99 && price < sw.H[i - 1]))) { const got = qty * price * (1 - FEE); cash += got; qty = 0; if (got > entryCost) wins++; }
     else if (qty > 0 && opt.volRebal) {
       // oynaklık değiştikçe pozisyonu hedefe çek (yalnızca fark %25'i aşınca: komisyonu sınırlar)
       const e0 = cash + qty * price, tgt = frac * e0, cur = qty * price;
@@ -144,7 +146,35 @@ const PB = process.env.PROF === 'daily' ? { temp: 25, lr: 0.05, cash: true, kauf
 const fx1 = (d) => [['fib618', fibPos(d, { N: 100, lvl: 0.618, exit: 'fail' })]];
 const fx2 = (d) => [['fib382', fibPos(d, { N: 100, lvl: 0.382, exit: 'fail' })], ['fib618', fibPos(d, { N: 100, lvl: 0.618, exit: 'fail' })]];
 const sma200x = (d) => { const s2 = sma(d.C, Math.round(200 * 1440 / d.min)); return [['sma200', Uint8Array.from(d.C, (c, i) => (isNaN(s2[i]) ? 1 : c > s2[i] ? 1 : 0))]]; };
-const VARIANTS = (process.env.SET === 'beat') ? [
+// Dipten dönüş uzmanı: RSI14 30'un altından yukarı dönünce pozisyona gir; RSI>70 ya da 30 mum sonra çık
+const dipPos = (d, N = 30) => { const r = rsi(d.C, 14), p = new Uint8Array(d.C.length); let k = -1; for (let i = 1; i < d.C.length; i++) { if (k < 0 && r[i - 1] < 30 && r[i] >= 30) k = 0; else if (k >= 0) { k++; if (r[i] > 70 || k >= N) k = -1; } p[i] = k >= 0 ? 1 : 0; } return p; };
+// Hacim uzmanı: OBV kendi 50 günlük ortalamasının ve fiyat SMA50'nin üstündeyken pozisyonda
+const obvPos = (d) => { const n = d.C.length, o = new Float64Array(n); for (let i = 1; i < n; i++) o[i] = o[i - 1] + (d.C[i] > d.C[i - 1] ? d.V[i] : d.C[i] < d.C[i - 1] ? -d.V[i] : 0); const o50 = sma(o, 50), s50 = sma(d.C, 50); return Uint8Array.from(d.C, (c, i) => (o[i] > o50[i] && c > s50[i] ? 1 : 0)); };
+// Chaikin para akışı uzmanı: CMF20 > +0,05 al, < −0,05 sat
+const cmfPos = (d) => { const n = d.C.length, mf = new Float64Array(n); for (let i = 0; i < n; i++) mf[i] = d.H[i] > d.L[i] ? (((d.C[i] - d.L[i]) - (d.H[i] - d.C[i])) / (d.H[i] - d.L[i])) * d.V[i] : 0; const a = sma(mf, 20), v = sma(d.V, 20); return stateful(n, (i) => { const x = a[i] / (v[i] || 1); return x > 0.05 ? 1 : x < -0.05 ? 0 : -1; }); };
+const PD = { ...PB, cash: false, hold: true, buyAt: 0.5, sellAt: 0.2 }; // sayfadaki günlük profil
+// Kripto sayfa profili (8 saat, Kaufman kapısı + günlük SMA50 onayı) ve piyasa göstergeleri
+const PC = { ...G, erGate: 0.4 };
+const d50 = (d) => htfFilter(d, 1440, 'sma50');
+const IS_BTC = /btc/i.test(process.env.DATA || '');
+const dom = (d, k = 'sma50') => mktFilter(d, IS_BTC ? 'domUp' : 'domDown', k); // alt için dominans düşüşü, BTC için yükselişi
+const VARIANTS = (process.env.SET === 'dom') ? [
+  ['Sayfa kripto profili', { ...PC, filt: d50 }],
+  ['+ Altcoin piyasası yükselişte (giriş)', { ...PC, filt: (d) => and(d50(d), mktFilter(d, 'alt')) }],
+  ['+ Dominans uygun (giriş)', { ...PC, filt: (d) => and(d50(d), dom(d)) }],
+  ['+ Dominans düşüyor (giriş, BTC dahil)', { ...PC, filt: (d) => and(d50(d), mktFilter(d, 'domDown')) }],
+  ['+ Altcoin piyasası + dominans (giriş)', { ...PC, filt: (d) => and(d50(d), mktFilter(d, 'alt'), dom(d)) }],
+  ['+ Dominans ters dönünce sat (çıkış)', { ...PC, filt: d50, exitF: (d) => dom(d) }],
+  ['+ Altcoin piyasası düşüşe geçince sat (çıkış)', { ...PC, filt: d50, exitF: (d) => mktFilter(d, 'alt') }],
+  ['+ Alt piyasası giriş + çıkış', { ...PC, filt: (d) => and(d50(d), mktFilter(d, 'alt')), exitF: (d) => mktFilter(d, 'alt') }],
+  ['+ Dominans (KAMA, giriş)', { ...PC, filt: (d) => and(d50(d), dom(d, 'kama')) }],
+] : (process.env.SET === 'dipvol') ? [
+  ['Sayfa günlük profili', PD],
+  ['+ Dipten dönüş uzmanı', { ...PD, extra: (d) => [['dip', dipPos(d)]] }],
+  ['+ OBV hacim uzmanı', { ...PD, extra: (d) => [['obv', obvPos(d)]] }],
+  ['+ CMF hacim uzmanı', { ...PD, extra: (d) => [['cmf', cmfPos(d)]] }],
+  ['+ Dip + OBV + CMF', { ...PD, extra: (d) => [['dip', dipPos(d)], ['obv', obvPos(d)], ['cmf', cmfPos(d)]] }],
+] : (process.env.SET === 'beat') ? [
   ['Temel profil (sayfa)', PB],
   ['A + Al-tut uzmanı', { ...PB, hold: true }],
   ['B Varsayılan yatırımda: al %50, sat %30', { ...PB, buyAt: 0.5, sellAt: 0.3 }],
