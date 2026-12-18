@@ -676,3 +676,21 @@ SET=st PROF=daily node dipvol_learn.mjs
 DATA=btcusdt_1h3y.bin BARMIN=60 node domst.mjs
 DATA=xrpusdt_15m3y.bin BARMIN=15 TFS=240,480,720 PROF=crypto SET=fib TEST_START=2025-12-17 TEST_END=2026-12-17 DATA_FROM=2024-11-15 OUT=B_xrp_2026.json node learnsim.mjs
 ```
+
+## 14. Risk seviyesi: daha çok işlem ne kazandırır?
+
+Sayfadaki öğrenen bot seçici çalışıyor (kriptoda yılda ~16, hisselerde ~6 işlem). Filtreleri gevşetip al/sat eşiklerini yaklaştırarak üç seviye ölçüldü (`SET=risk`; kripto: 10 coin × 3 yıl × 2 başlangıç, 8 saat, `domsum.mjs`; günlük: 25 hisse × 3 yıl × 4 başlangıç, `dipvol_learn.mjs`). Her test 1 yıl.
+
+| Seviye | Kripto kuralı | İşlem/yıl | Ort. getiri | Ort. en büyük düşüş |
+|---|---|---|---|---|
+| Temkinli (sayfa) | Kaufman kapısı ER>0,4 + günlük SMA50 + Supertrend | 15,6 | +%16,4 | −%16,9 |
+| Dengeli | Kapı ER>0,3, filtre yok | 27,7 | +%13,1 | −%23,7 |
+| Atak | Kapı ve filtre yok, al/sat %50 | 45,2 | +%5,0 | −%41,9 |
+
+| Seviye | Hisse kuralı (Al ve tut uzmanı var) | İşlem/yıl | Ort. getiri | Ort. en büyük düşüş |
+|---|---|---|---|---|
+| Temkinli (sayfa) | al %50, sat %20 | 5,5 | +%15,4 | −%26,8 |
+| Dengeli | al %45, sat %40 | 12,5 | +%8,7 | −%26,7 |
+| Atak | al %50, sat %50 | 15,1 | +%7,0 | −%25,4 |
+
+Sonuç: işlem sayısı arttıkça ortalama getiri düşüyor (komisyon ve gürültüye tepki). Sayfaya kullanıcı seçimi olarak eklendi; varsayılan Temkinli kaldı. Not: kripto 2024 yükseliş yılında Atak (+%68) Temkinli'yi (+%40) geçiyor, düşen yıllarda çok daha fazla kaybediyor (−%43'e karşı +%4).

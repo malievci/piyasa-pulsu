@@ -161,7 +161,23 @@ const IS_BTC = /btc/i.test(process.env.DATA || '');
 const dom = (d, k = 'sma50') => mktFilter(d, IS_BTC ? 'domUp' : 'domDown', k); // alt için dominans düşüşü, BTC için yükselişi
 // Supertrend (yalnızca kapanmış mumlar; yön 1 = yukarı)
 const stPos = (d, per = 10, m = 3) => Uint8Array.from(supertrend(d.H, d.L, d.C, per, m), (x) => (x > 0 ? 1 : 0));
-const VARIANTS = (process.env.SET === 'st') ? (process.env.PROF === 'daily' ? [
+const VARIANTS = (process.env.SET === 'risk') ? (process.env.PROF === 'daily' ? [
+  ['R1 Temkinli (sayfa: al %50, sat %20)', PD],
+  ['R2 al %50, sat %35', { ...PD, sellAt: 0.35 }],
+  ['R2b al %45, sat %40', { ...PD, buyAt: 0.45, sellAt: 0.4 }],
+  ['R3 al %50, sat %50', { ...PD, sellAt: 0.5 }],
+  ['R3b Al-tut uzmanı yok, Nakit var, %50/%50', { ...PB, buyAt: 0.5, sellAt: 0.5 }],
+  ['R3c Al-tut yok, %55/%45', { ...PB }],
+] : [
+  ['R1 Temkinli (sayfa: kapı + SMA50 + ST)', { ...PC, filt: (d) => and(d50(d), stPos(d)) }],
+  ['R2 kapı + SMA50 (ST yok)', { ...PC, filt: d50 }],
+  ['R2b kapı ER>0,3, filtresiz', { ...G, erGate: 0.3 }],
+  ['R2c kapı ER>0,4, filtresiz', PC],
+  ['R2d kapı ER>0,3 yalnız giriş, filtresiz', { ...G, erGate: 0.3, gateExit: false }],
+  ['R3 kapısız, filtresiz %55/%45', { ...G, gateExit: false }],
+  ['R3b kapısız, filtresiz %50/%50', { ...G, gateExit: false, buyAt: 0.5, sellAt: 0.5 }],
+  ['R3c ST çıkışı, kapısız', { ...G, gateExit: false, filt: stPos, exitF: stPos }],
+]) : (process.env.SET === 'st') ? (process.env.PROF === 'daily' ? [
   ['Sayfa günlük profili', PD],
   ['+ Supertrend(10,3) uzmanı', { ...PD, extra: (d) => [['st', stPos(d)]] }],
   ['+ Supertrend(20,3) uzmanı', { ...PD, extra: (d) => [['st', stPos(d, 20, 3)]] }],

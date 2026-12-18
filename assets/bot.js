@@ -535,6 +535,13 @@
     // (3 yılda 14 varlık: ort. +%38 → +%71, yükselişin yakalanan payı %43 → %73)
     daily: { name: 'Günlük piyasa profili', gate: false, kaufFeat: false, costLabel: false, hold: true, buyAt: 0.5, sellAt: 0.2 },
   };
+  // Risk seviyesi: filtreleri gevşetip al/sat eşiklerini yaklaştırır → daha çok işlem, daha çok risk.
+  // Çevrimdışı ölçüm (analysis/xrp RAPOR bölüm 14): işlem sayısı artar ama ortalama getiri düşer.
+  const RISK = {
+    low: { label: 'Temkinli' },
+    mid: { label: 'Dengeli', crypto: { erGate: 0.3, dailyTrend: false, supertrend: false }, daily: { buyAt: 0.45, sellAt: 0.4 } },
+    high: { label: 'Atak', crypto: { gate: false, dailyTrend: false, supertrend: false, buyAt: 0.5, sellAt: 0.5 }, daily: { buyAt: 0.5, sellAt: 0.5 } },
+  };
   const BN_REST = 'https://data-api.binance.vision/api/v3';
   const sigmoid = (z) => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
 
@@ -719,7 +726,9 @@
     S.data = data;
     S.idx = 0;
     S.firstT = data[startIdx][0];
-    const profile = S.item.kind === 'crypto' ? PROFILES.crypto : PROFILES.daily;
+    const pk = S.item.kind === 'crypto' ? 'crypto' : 'daily';
+    const rk = RISK[S.risk] ? S.risk : 'low';
+    const profile = { ...PROFILES[pk], erGate: LEARN.erGate, ...(RISK[rk][pk] || {}), risk: rk };
     const nf = profile.kaufFeat ? NFEAT : 8;
     EXPERTS = [...EXPERTS_BASE, profile.hold ? EXPERT_HOLD : EXPERT_CASH];
     S.L = {
@@ -807,7 +816,7 @@
     L.vote = vote;
     const er = P.e20[i];
     const kama = P.k20[i];
-    L.gate = !L.profile.gate || (er > LEARN.erGate && c > kama);
+    L.gate = !L.profile.gate || (er > L.profile.erGate && c > kama);
     L.dailyOk = !L.dUp || L.dUp[i] === 1; // yalnızca yeni alımı engeller; çıkışı etkilemez
     L.stOk = !L.stUp || L.stUp[i] === 1; // Supertrend: yalnızca yeni alımı engeller
 
@@ -825,7 +834,7 @@
         .sort((a, b) => L.weights[b.id] - L.weights[a.id]).slice(0, 2)
         .map((e) => `${e.name} %${nf(0).format(L.weights[e.id] * 100)}`).join(', ');
       const voteTxt = `Ağırlıklı oy %${nf(0).format(vote * 100)} al`;
-      const gateTxt = `Kaufman ER ${er == null ? '—' : nf(2).format(er)}${er > LEARN.erGate ? ' > ' : ' ≤ '}${nf(1).format(LEARN.erGate)}, fiyat KAMA'nın ${c > kama ? 'üstünde' : 'altında'}`;
+      const gateTxt = `Kaufman ER ${er == null ? '—' : nf(2).format(er)}${er > L.profile.erGate ? ' > ' : ' ≤ '}${nf(1).format(L.profile.erGate)}, fiyat KAMA'nın ${c > kama ? 'üstünde' : 'altında'}`;
       let text;
       let tone = null;
       if (vote < L.profile.buyAt) S.armed = true;
@@ -1041,6 +1050,7 @@
       tp: Math.max(0, num('#botTP', 0)) / 100,
       pretrain: $('#botPretrain').checked,
       learnTf: $('#botLearnTf').value,
+      risk: $('#botRisk').value,
       years: +$('#botYears').value || 1,
     };
   }
@@ -1203,6 +1213,14 @@
     $('#botIntervalField').hidden = mode !== 'live';
     $('#botSpeedField').hidden = mode === 'live';
     $('#botPretrainField').hidden = mode !== 'learn';
+    $('#botRiskField').hidden = mode !== 'learn';
+    const risk = $('#botRisk').value;
+    $('#botRiskHint').textContent = risk === 'low' ? 'Az ama seçici işlem: sinyaller filtrelerden geçmeden alım yapılmaz.'
+      : isCrypto
+        ? (risk === 'mid' ? 'Kaufman kapısı gevşer (ER > 0,3), günlük trend ve Supertrend onayı aranmaz: işlem sayısı yaklaşık iki katına çıkar.'
+          : 'Kapı ve filtreler kapalı, oy %50\'yi geçince alır, altına inince satar: işlem sayısı yaklaşık üç katına çıkar, düşüşler derinleşir.')
+        : (risk === 'mid' ? 'Oy %45\'i geçince alır, %40\'a inince satar: işlem sayısı yaklaşık iki katına çıkar.'
+          : 'Oy %50\'yi geçince alır, altına inince satar: işlem sayısı yaklaşık üç katına çıkar.');
     $('#botLearnTfField').hidden = !(mode === 'learn' && isCrypto);
     $('#botYearsField').hidden = !(mode === 'learn' || (mode === 'replay' && !isCrypto));
     const yrs = +$('#botYears').value || 1;
@@ -1295,7 +1313,7 @@
   function renderStatus() {
     const el = $('#botStatus');
     if (!S) { el.replaceChildren(); return; }
-    const strat = S.mode === 'learn' ? `Öğrenen bot (9 uzman${S.L && S.L.profile.gate ? ' + Kaufman rejim kapısı' : ''}${S.L && S.L.dUp ? ' + günlük trend' : ''}${S.L && S.L.stUp ? ' + Supertrend' : ''})` : STRATEGIES[S.strategy].name;
+    const strat = S.mode === 'learn' ? `Öğrenen bot (9 uzman${S.L && S.L.profile.gate ? ' + Kaufman rejim kapısı' : ''}${S.L && S.L.dUp ? ' + günlük trend' : ''}${S.L && S.L.stUp ? ' + Supertrend' : ''}${S.L && S.L.profile.risk !== 'low' ? ` · risk: ${RISK[S.L.profile.risk].label}` : ''})` : STRATEGIES[S.strategy].name;
     let text;
     let cls;
     if (S.running && S.mode === 'live') {
@@ -1503,6 +1521,7 @@
     $('#botAsset').addEventListener('change', syncMode);
     $('#botStrategy').addEventListener('change', syncMode);
     $('#botYears').addEventListener('change', syncMode);
+    $('#botRisk').addEventListener('change', syncMode);
     document.querySelectorAll('input[name="botMode"]').forEach((r) => r.addEventListener('change', syncMode));
     $('#botCapital').addEventListener('input', () => { capitalTouched = true; });
     document.addEventListener('keydown', (e) => {
