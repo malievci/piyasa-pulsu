@@ -33,6 +33,8 @@ Hiçbir API anahtarı gerekmez.
 | **Canlı** | Kripto paralar | Binance canlı mum akışına bağlanır. Her mum kapanışında (1 dk, 5 dk, 15 dk ya da 1 saat) analiz yapar ve karar verir; her fiyat hareketinde portföyü yeniden değerler. Siz durdurana kadar çalışır; sayfa yenilenirse kaldığı yerden devam eder (durum tarayıcının `localStorage` alanında saklanır). |
 | **Hızlı geri test** | Tüm varlıklar | Geçmiş veriyi (hisse, döviz ve emtiada seçilen son 1, 2, 3 ya da 5 yılın günlük kapanışları; kriptoda son ~41 günün saatlik mumları) hızlandırılmış oynatır. İstediğiniz an durdurabilirsiniz. |
 
+**Varlığa özel sinyaller.** BIMAS, ASELSAN, BTC, ETH ve XRP seçildiğinde strateji listesinin başında o varlığa özel sinyal çıkar (`BIMAS_Signal`, `ASELS_Signal`, `BTC_Signal`, `ETH_Signal + BTC trendi`, `XRP_Signal + BTC trendi`). Sinyaller günlük mumlarla çalışır ve pozisyonu kısmi tutabilir (örn. %50). Geri testte kriptoda da 1–5 yıl seçilebilir; canlı modda günde bir kez, günlük kapanışta karar verirler. Hesap `assets/signals.js` içindedir ve `analysis/xrp/signals.mjs` ile birebir aynıdır. Ayarlar tüm geçmiş veriyle seçildiği için sayfadaki geri test iyimserdir; gerçekçi beklenti, raporun 17. bölümündeki ileriye yürüyen test değerleridir.
+
 ### Öğrenen bot (1–5 yıl önceden bugüne)
 
 Bot seçilen süre kadar (1, 2, 3 ya da 5 yıl) önceki güne gider ve bugüne kadar mum mum ilerler. Ön eğitim, bu başlangıçtan önceki 1 yılın verisiyle yapılır. Kriptoda gereken mumlar Binance'ten sayfalanarak çekilir; diğer varlıklarda 7 yıllık geçmiş dosyası kullanılır. **Hiçbir an geleceği görmez:** t anındaki karar yalnızca o ana kadarki kapanışlara dayanır.
@@ -110,6 +112,7 @@ index.html                    Sayfa
 assets/style.css              Stil (açık/koyu tema)
 assets/app.js                 Uygulama: veri yükleme, tablo, grafik, canlı akış, çevirici
 assets/bot.js                 Al-Sat Botu: göstergeler, stratejiler, işlem motoru, öğrenen bot
+assets/signals.js             Varlığa özel sinyaller (BIMAS, ASELS, BTC, ETH, XRP)
 assets/rotation.js            Rotasyon: hisselerde momentum, kriptoda BTC dominansına göre geçiş
 analysis/xrp/                 Çevrimdışı XRP analizi (betikler + RAPOR.md; siteye yayınlanmaz)
 data/markets.json             Actions tarafından üretilen veri (depodaki kopya örnektir)

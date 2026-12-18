@@ -26,7 +26,8 @@
   const WARMUP = 35; // MACD(12,26,9) için gereken en az mum
   const MAX_BARS = 1000;
   const CUR_SIGN = { TRY: '₺', USD: '$', USDT: '$', EUR: '€', GBP: '£', JPY: '¥' };
-  const INTERVAL_LABEL = { '1m': '1 dk', '5m': '5 dk', '15m': '15 dk', '1h': '1 saat' };
+  const INTERVAL_LABEL = { '1m': '1 dk', '5m': '5 dk', '15m': '15 dk', '1h': '1 saat', '1d': '1 gün' };
+  const SIG = () => window.PPSignals; // varlığa özel sinyaller (assets/signals.js)
 
   /* ---------- Göstergeler ---------- */
   function smaArr(a, n) {
@@ -350,13 +351,48 @@
   function sell(price, t, reason) {
     const gross = S.qty * price;
     const fee = gross * S.fee;
-    S.cash = gross - fee;
-    const pnl = S.cash - S.entryCost;
-    S.trades.push({ t, side: 'SAT', price, qty: S.qty, amount: gross, fee, reason, pnl, pnlPct: (S.cash / S.entryCost - 1) * 100 });
+    const got = gross - fee;
+    S.cash += got; // kısmi pozisyonda nakit sıfır olmayabilir
+    const pnl = got - S.entryCost;
+    S.trades.push({ t, side: 'SAT', price, qty: S.qty, amount: gross, fee, reason, pnl, pnlPct: (got / S.entryCost - 1) * 100 });
     S.markers.push({ t, v: price, side: 'sell' });
     if (pnl > 0) S.wins++; else S.losses++;
     S.qty = 0;
     S.entry = null;
+    S.entryCost = 0;
+  }
+  // Kısmi pozisyon: varlık payını sermayenin `frac` oranına getirir (varlığa özel sinyaller için)
+  function rebalanceTo(frac, price, t, reason) {
+    const v = S.cash + S.qty * price;
+    const curV = S.qty * price;
+    const tgtV = frac * v;
+    if (frac <= 0.001) { if (S.qty > 0) sell(price, t, reason); return; }
+    if (tgtV > curV) {
+      const amount = Math.min(S.cash, tgtV - curV);
+      if (amount < v * 0.005) return;
+      const fee = amount * S.fee;
+      const qty = (amount - fee) / price;
+      S.qty += qty;
+      S.cash -= amount;
+      S.entryCost += amount;
+      S.entry = S.entryCost / S.qty; // komisyon dahil ortalama maliyet (zarar durdur / kâr al buna göre)
+      S.trades.push({ t, side: 'AL', price, qty, amount: qty * price, fee, reason });
+      S.markers.push({ t, v: price, side: 'buy' });
+    } else {
+      const q = Math.min(S.qty, (curV - tgtV) / price);
+      if (q * price < v * 0.005) return;
+      const gross = q * price;
+      const fee = gross * S.fee;
+      const got = gross - fee;
+      const cost = (S.entryCost * q) / S.qty;
+      S.cash += got;
+      S.entryCost -= cost;
+      S.qty -= q;
+      const pnl = got - cost;
+      S.trades.push({ t, side: 'SAT', price, qty: q, amount: gross, fee, reason, pnl, pnlPct: (got / cost - 1) * 100 });
+      S.markers.push({ t, v: price, side: 'sell' });
+      if (pnl > 0) S.wins++; else S.losses++;
+    }
   }
 
   // Zarar durdur / kâr al: her fiyat güncellemesinde
@@ -377,6 +413,7 @@
 
   // Strateji kararı; fiyat = işlem fiyatı
   function decide(price, t) {
+    if (S.strategy === 'signal') { decideSignal(price, t); return; }
     if (S.closes.length < WARMUP) return;
     const res = STRATEGIES[S.strategy].run(S.closes);
     S.analysis = { chips: res.chips, text: '', tone: null, t };
@@ -402,6 +439,60 @@
     }
   }
 
+  // Varlığa özel sinyal: hedef pozisyon oranı (0..1). Geri testte bir kez, tüm veri üzerinde nedensel hesaplanır;
+  // canlıda her günlük kapanışta kapanmış mumlardan yeniden hesaplanır.
+  let btcDaily = null;
+  let btcFetchedAt = 0;
+  async function refreshBtc() {
+    if (btcDaily && Date.now() - btcFetchedAt < 30 * 60e3) return;
+    btcDaily = (await klinesRange('BTCUSDT', '1d', Date.now() - 200 * 864e5)).filter((k) => k[2] < Date.now());
+    btcFetchedAt = Date.now();
+  }
+  function decideSignal(price, t) {
+    const def = SIG().DEFS[S.symbol];
+    let sig, i;
+    if (S.sig) { sig = S.sig; i = S.idx - 1; }
+    else {
+      if (S.closes.length < SIG().WARM) { S.analysis = { chips: [], text: 'Sinyal için en az 330 günlük kapanış gerekiyor', tone: null, t }; return; }
+      sig = SIG().compute(S.symbol, S.closes, def.btc && btcDaily ? SIG().btcTrend(S.times, btcDaily) : null);
+      i = S.closes.length - 1;
+    }
+    const target = Math.round(sig.target[i] * 100) / 100;
+    const own = sig.own[i];
+    const btcPart = def.btc ? (target - 0.5 * own) * 2 : null;
+    const curFrac = (S.qty * price) / (S.cash + S.qty * price);
+    const fmtS = (x) => (x == null || isNaN(x) ? '—' : nf(2).format(x));
+    const chips = [
+      { label: 'Hedef pozisyon', value: `%${nf(0).format(target * 100)}`, tone: target > 0 ? 'up' : null },
+      { label: 'Uzun trend skoru', value: fmtS(sig.L && sig.L[i]), tone: sig.L && sig.L[i] > 0 ? 'up' : sig.L ? 'down' : null },
+      { label: 'Kısa trend skoru', value: fmtS(sig.S[i]), tone: sig.S[i] > 0 ? 'up' : 'down' },
+    ].concat(def.btc ? [{ label: 'BTC > SMA50', value: btcPart > 0.5 ? 'Evet' : 'Hayır', tone: btcPart > 0.5 ? 'up' : 'down' }] : [])
+      .concat([{ label: 'Şu anki pozisyon', value: `%${nf(0).format(curFrac * 100)}` }]);
+    S.analysis = { chips, text: '', tone: null, t };
+    const why = `${def.name}: hedef pozisyon %${nf(0).format(target * 100)} (kendi sinyali %${nf(0).format(own * 100)}${def.btc ? `, BTC trendi ${btcPart > 0.5 ? 'yukarı' : 'aşağı'}` : ''})`;
+    if (S.sigLast == null) S.sigLast = 0;
+    if (!S.armed) { // zarar durdur / kâr al sonrası: hedef değişene kadar yeniden girmez
+      if (Math.abs(target - S.sigLast) >= 0.01) S.armed = true;
+      else { S.sigLast = target; S.analysis.text = 'Risk çıkışı sonrası sinyalin değişmesi bekleniyor'; return; }
+    }
+    if (Math.abs(target - S.sigLast) >= 0.01) {
+      const before = S.trades.length;
+      rebalanceTo(target, price, t, why);
+      S.sigLast = target;
+      if (S.trades.length > before) {
+        const up = last(S.trades).side === 'AL';
+        S.analysis.text = `${up ? 'ALDI' : 'SATTI'}: ${why}`;
+        S.analysis.tone = up ? 'up' : 'down';
+        return;
+      }
+    }
+    S.analysis.text = target > 0 ? `Pozisyonda kalıyor: ${why}` : `Nakitte bekliyor: ${why}`;
+  }
+  function stratName() {
+    if (S.strategy === 'signal') { const d = SIG().DEFS[S.symbol]; return d ? `${d.name}${d.btc ? ' + BTC trendi' : ''}` : 'Varlığa özel sinyal'; }
+    return STRATEGIES[S.strategy].name;
+  }
+
   function pushBar(t, close) {
     S.closes.push(close);
     S.times.push(t);
@@ -415,6 +506,13 @@
 
   /* ---------- Canlı mod ---------- */
   async function warmLive() {
+    if (S.strategy === 'signal') { // günlük kapanmış mumlar (~2 yıl) ve gerekirse BTC
+      const rows = (await klinesRange(S.symbol, '1d', Date.now() - 800 * 864e5)).filter((k) => k[2] < Date.now());
+      S.closes = rows.map((x) => x[1]);
+      S.times = rows.map((x) => x[0]);
+      if (SIG().DEFS[S.symbol].btc) await refreshBtc();
+      return;
+    }
     const k = await PP.klines(S.symbol, S.interval, 300);
     k.pop(); // son mum henüz kapanmadı
     S.closes = k.map((x) => x[1]);
@@ -442,9 +540,9 @@
       if (riskCheck(price, t)) { pushEquity(t); save(); }
       if (k.x) {
         pushBar(k.t, price);
-        decide(price, k.T);
-        pushEquity(k.T);
-        save();
+        const go = () => { decide(price, k.T); pushEquity(k.T); save(); scheduleRender(); };
+        if (S.strategy === 'signal' && SIG().DEFS[S.symbol].btc) refreshBtc().catch(() => {}).then(go);
+        else go();
       }
       scheduleRender();
     };
@@ -1042,7 +1140,7 @@
       item,
       mode: document.querySelector('input[name="botMode"]:checked').value,
       strategy: $('#botStrategy').value,
-      interval: $('#botInterval').value,
+      interval: $('#botStrategy').value === 'signal' ? '1d' : $('#botInterval').value,
       speed: +$('#botSpeed').value,
       capital: num('#botCapital', 0),
       fee: Math.max(0, num('#botFee', 0)) / 100,
@@ -1109,17 +1207,35 @@
         startLearn();
       } else {
         let data;
-        if (f.item.kind === 'crypto') data = await PP.klines(S.symbol, '1h', 1000);
+        let warm = WARMUP;
+        if (S.strategy === 'signal') {
+          // Varlığa özel sinyal: günlük mumlar, seçilen süre + 330 günlük ısınma
+          warm = SIG().WARM;
+          if (f.item.kind === 'crypto') {
+            data = (await klinesRange(S.symbol, '1d', Date.now() - (S.years * 365 + warm + 5) * 864e5)).filter((k) => k[2] < Date.now()).map((k) => [k[0], k[1]]);
+          } else {
+            const all = await stockHist(f.item);
+            const from = all.findIndex((p) => p[0] >= Date.now() - S.years * 365 * 864e5);
+            data = all.slice(Math.max(0, (from < 0 ? 0 : from) - warm));
+          }
+          if (data.length < warm + 5) throw new Error('Bu sinyal için yeterli geçmiş veri yok (en az ~1 yıl ısınma gerekiyor).');
+          let btcUp = null;
+          if (SIG().DEFS[S.symbol].btc) {
+            const b = (await klinesRange('BTCUSDT', '1d', data[0][0] - 60 * 864e5)).filter((k) => k[2] < Date.now());
+            btcUp = SIG().btcTrend(data.map((p) => p[0]), b);
+          }
+          S.sig = SIG().compute(S.symbol, data.map((p) => p[1]), btcUp);
+        } else if (f.item.kind === 'crypto') data = await PP.klines(S.symbol, '1h', 1000);
         else {
           // Seçilen süre + göstergelerin ısınması kadar günlük kapanış
           const all = await stockHist(f.item);
           const from = all.findIndex((p) => p[0] >= Date.now() - S.years * 365 * 864e5);
           data = all.slice(Math.max(0, (from < 0 ? 0 : from) - WARMUP));
         }
-        if (data.length < WARMUP + 5) throw new Error('Bu varlık için yeterli geçmiş veri yok.');
+        if (data.length < warm + 5) throw new Error('Bu varlık için yeterli geçmiş veri yok.');
         S.data = data;
-        for (let i = 0; i < WARMUP; i++) pushBar(data[i][0], data[i][1]);
-        S.idx = WARMUP;
+        for (let i = 0; i < warm; i++) pushBar(data[i][0], data[i][1]);
+        S.idx = warm;
         S.lastPrice = last(S.closes);
         S.lastTime = last(S.times);
         S.startPrice = S.lastPrice;
@@ -1210,7 +1326,19 @@
     liveRadio.disabled = !isCrypto || (S && S.running);
     if (!isCrypto && liveRadio.checked) replayRadio.checked = true;
     const mode = document.querySelector('input[name="botMode"]:checked').value;
-    $('#botIntervalField').hidden = mode !== 'live';
+    // Strateji listesi: seçilen varlığın kendi sinyali varsa en üstte (varlık değişince otomatik seçilir)
+    const sym = $('#botAsset').value;
+    const sigDef = SIG() && SIG().DEFS[sym];
+    const stSel = $('#botStrategy');
+    if (stSel.dataset.asset !== sym) {
+      const prevVal = stSel.value;
+      stSel.replaceChildren(...(sigDef ? [h('option', { value: 'signal', text: `★ ${sigDef.name}${sigDef.btc ? ' + BTC trendi' : ''} (bu varlığa özel)` })] : []),
+        ...Object.entries(STRATEGIES).map(([id, s]) => h('option', { value: id, text: s.name })));
+      stSel.value = sigDef ? 'signal' : (prevVal && prevVal !== 'signal' ? prevVal : 'combo');
+      stSel.dataset.asset = sym;
+    }
+    const isSig = stSel.value === 'signal';
+    $('#botIntervalField').hidden = mode !== 'live' || isSig;
     $('#botSpeedField').hidden = mode === 'live';
     $('#botPretrainField').hidden = mode !== 'learn';
     $('#botRiskField').hidden = mode !== 'learn';
@@ -1222,21 +1350,26 @@
         : (risk === 'mid' ? 'Oy %45\'i geçince alır, %40\'a inince satar: işlem sayısı yaklaşık iki katına çıkar.'
           : 'Oy %50\'yi geçince alır, altına inince satar: işlem sayısı yaklaşık üç katına çıkar.');
     $('#botLearnTfField').hidden = !(mode === 'learn' && isCrypto);
-    $('#botYearsField').hidden = !(mode === 'learn' || (mode === 'replay' && !isCrypto));
+    $('#botYearsField').hidden = !(mode === 'learn' || (mode === 'replay' && (!isCrypto || isSig)));
     const yrs = +$('#botYears').value || 1;
     $('#botStrategyField').hidden = mode === 'learn';
     $('#botStratDesc').hidden = mode === 'learn';
     $('#botModeHint').textContent = mode === 'learn'
       ? `${yrs} yıl önceki güne gider ve bugüne kadar ${isCrypto ? 'mum mum' : 'gün gün'} ilerler; hiçbir an geleceği görmez. 7 strateji (2'si Kaufman), kendi kendine öğrenen bir ML modeli ve ${isCrypto ? '"Nakit"' : '"Al ve tut"'} seçeneğini uzman olarak dinler, her birinin gerçekleşen başarısına göre güvenini günceller ve ağırlıklı oylamayla alıp satar. ${isCrypto ? 'Kriptoda alımlar ayrıca Kaufman rejim kapısından (ER > 0,4 ve fiyat KAMA üstünde) , günlük trend onayından (günlük kapanış 50 günlük ortalamanın üstünde) ve Supertrend(10,3) onayından geçer.' : 'Bu varlıkta günlük mumlar kullanılır. Bot "varsayılan olarak yatırımda" çalışır: oy %50\'yi geçince alır, ancak oy %20\'ye inince satar; böylece yükselen hisselerde trendin dışında kalmaz.'} Sonunda bugün ne kadar kazanmış olacağını hesaplar.`
       : mode === 'live'
-      ? 'Gerçek zamanlı Binance fiyatlarıyla çalışır; her mum kapanışında analiz yapıp karar verir. Siz durdurana kadar devam eder; sayfa yenilense de kaldığı yerden sürer.'
+      ? (isSig ? 'Gerçek zamanlı Binance fiyatlarıyla çalışır. Sinyal günlük mumlarla tasarlandığı için günde bir kez, günlük kapanışta (03:00 TSİ) karar verir; zarar durdur / kâr al anlık izlenir. Sayfa yenilense de kaldığı yerden sürer.'
+        : 'Gerçek zamanlı Binance fiyatlarıyla çalışır; her mum kapanışında analiz yapıp karar verir. Siz durdurana kadar devam eder; sayfa yenilense de kaldığı yerden sürer.')
+      : isCrypto && isSig
+        ? `Son ${yrs} yılın günlük mumlarını hızlandırılmış oynatır (sinyal günlük mumla tasarlandı); son günde bugünkü fiyata ulaşır.`
       : isCrypto
         ? 'Son ~41 günün saatlik mumlarını hızlandırılmış oynatır; son mumda bugünkü fiyata ulaşır.'
         : `Son ${yrs} yılın günlük kapanışlarını hızlandırılmış oynatır; son günde bugünkü fiyata ulaşır. (Canlı mod yalnızca kripto paralarda: borsa verisi 15 dakikada bir güncellenir.)`;
     const cur = currencyOf(it);
     $('#botCurLabel').textContent = `(${cur})`;
     if (!capitalTouched) $('#botCapital').value = cur === 'TRY' ? 100000 : 10000;
-    $('#botStratDesc').textContent = STRATEGIES[$('#botStrategy').value].desc;
+    $('#botStratDesc').textContent = isSig
+      ? `${sigDef.rule} Pozisyonu kısmi tutabilir (örn. %50). İleriye yürüyen testte (her yıl yalnızca geçmişle ayarlanarak): ${sigDef.oos}. Not: buradaki ayarlar bugüne kadarki tüm veriyle seçildi; bu yüzden geri test sonucu iyimserdir, gerçekçi beklenti ileriye yürüyen test değeridir.`
+      : STRATEGIES[$('#botStrategy').value].desc;
   }
 
   function fillAssets() {
@@ -1313,12 +1446,13 @@
   function renderStatus() {
     const el = $('#botStatus');
     if (!S) { el.replaceChildren(); return; }
-    const strat = S.mode === 'learn' ? `Öğrenen bot (9 uzman${S.L && S.L.profile.gate ? ' + Kaufman rejim kapısı' : ''}${S.L && S.L.dUp ? ' + günlük trend' : ''}${S.L && S.L.stUp ? ' + Supertrend' : ''}${S.L && S.L.profile.risk !== 'low' ? ` · risk: ${RISK[S.L.profile.risk].label}` : ''})` : STRATEGIES[S.strategy].name;
+    const strat = S.mode === 'learn' ? `Öğrenen bot (9 uzman${S.L && S.L.profile.gate ? ' + Kaufman rejim kapısı' : ''}${S.L && S.L.dUp ? ' + günlük trend' : ''}${S.L && S.L.stUp ? ' + Supertrend' : ''}${S.L && S.L.profile.risk !== 'low' ? ` · risk: ${RISK[S.L.profile.risk].label}` : ''})` : stratName();
     let text;
     let cls;
     if (S.running && S.mode === 'live') {
       const secs = S.nextClose ? Math.max(0, Math.round((S.nextClose - (Date.now() + skew)) / 1000)) : null;
-      const cd = secs == null ? '' : ` · sonraki analiz ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+      const two = (x) => String(x).padStart(2, '0');
+      const cd = secs == null ? '' : ` · sonraki analiz ${secs >= 3600 ? `${Math.floor(secs / 3600)} sa ${two(Math.floor((secs % 3600) / 60))} dk` : `${Math.floor(secs / 60)}:${two(secs % 60)}`}`;
       cls = S.conn ? 'live' : 'warn';
       text = `${S.conn ? 'Canlı çalışıyor' : 'Bağlanıyor…'} · ${S.code} · ${INTERVAL_LABEL[S.interval]} mumlar${cd} · son fiyat ${PP.fmtNum(S.lastPrice, S.item)}`;
     } else if (S.running && S.mode === 'learn' && S.L) {
@@ -1515,6 +1649,7 @@
   function init() {
     $('#botStrategy').replaceChildren(...Object.entries(STRATEGIES).map(([id, s]) => h('option', { value: id, text: s.name })));
     $('#botStrategy').value = 'combo';
+    $('#botStrategy').dataset.asset = '';
     $('#botForm').addEventListener('submit', start);
     $('#botStop').addEventListener('click', stop);
     $('#botReset').addEventListener('click', reset);
