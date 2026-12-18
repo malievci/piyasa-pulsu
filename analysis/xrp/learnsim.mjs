@@ -5,6 +5,7 @@ import { fibPos, fibFeat, swings } from './fib.mjs';
 import { btcFilter, htfFilter, annVol } from './mtf.mjs';
 import { mktFilter, and } from './cryptomkt.mjs';
 import { supertrend } from './supertrend.mjs';
+import { newExperts } from './indnew.mjs';
 const { FEE, TEST_START, MID, END, resample, sma, ema, rsi, rollStd, er, kama, stateful, idxAt } = Lb;
 
 /* ---- Sayfadaki 5 kural uzmanı (bot.js ile aynı mantık) ---- */
@@ -161,7 +162,20 @@ const IS_BTC = /btc/i.test(process.env.DATA || '');
 const dom = (d, k = 'sma50') => mktFilter(d, IS_BTC ? 'domUp' : 'domDown', k); // alt için dominans düşüşü, BTC için yükselişi
 // Supertrend (yalnızca kapanmış mumlar; yön 1 = yukarı)
 const stPos = (d, per = 10, m = 3) => Uint8Array.from(supertrend(d.H, d.L, d.C, per, m), (x) => (x > 0 ? 1 : 0));
-const VARIANTS = (process.env.SET === 'risk') ? (process.env.PROF === 'daily' ? [
+const NX = (w) => (d) => newExperts(d, w);
+const VARIANTS = (process.env.SET === 'newx') ? (process.env.PROF === 'daily' ? [
+  ['Sayfa günlük profili', PD],
+  ['+ TGS uzmanı', { ...PD, extra: NX(['tgs']) }],
+  ['+ OA uzmanı', { ...PD, extra: NX(['oa']) }],
+  ['+ TGS+UGİ uzmanı', { ...PD, extra: NX(['ugi']) }],
+  ['+ TGS, OA, TGS+UGİ', { ...PD, extra: NX(['tgs', 'oa', 'ugi']) }],
+] : [
+  ['Sayfa kripto profili', { ...PC, filt: (d) => and(d50(d), stPos(d)) }],
+  ['+ TGS uzmanı', { ...PC, filt: (d) => and(d50(d), stPos(d)), extra: NX(['tgs']) }],
+  ['+ OA uzmanı', { ...PC, filt: (d) => and(d50(d), stPos(d)), extra: NX(['oa']) }],
+  ['+ TGS+UGİ uzmanı', { ...PC, filt: (d) => and(d50(d), stPos(d)), extra: NX(['ugi']) }],
+  ['+ TGS, OA, TGS+UGİ', { ...PC, filt: (d) => and(d50(d), stPos(d)), extra: NX(['tgs', 'oa', 'ugi']) }],
+]) : (process.env.SET === 'risk') ? (process.env.PROF === 'daily' ? [
   ['R1 Temkinli (sayfa: al %50, sat %20)', PD],
   ['R2 al %50, sat %35', { ...PD, sellAt: 0.35 }],
   ['R2b al %45, sat %40', { ...PD, buyAt: 0.45, sellAt: 0.4 }],

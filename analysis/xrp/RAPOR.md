@@ -694,3 +694,185 @@ Sayfadaki öğrenen bot seçici çalışıyor (kriptoda yılda ~16, hisselerde ~
 | Atak | al %50, sat %50 | 15,1 | +%7,0 | −%25,4 |
 
 Sonuç: işlem sayısı arttıkça ortalama getiri düşüyor (komisyon ve gürültüye tepki). Sayfaya kullanıcı seçimi olarak eklendi; varsayılan Temkinli kaldı. Not: kripto 2024 yükseliş yılında Atak (+%68) Temkinli'yi (+%40) geçiyor, düşen yıllarda çok daha fazla kaybediyor (−%43'e karşı +%4).
+
+## 15. Yeni gösterge tasarımı (`newind.mjs`)
+
+Amaç: mevcut göstergelerin (SMA, RSI, MACD, Bollinger, KAMA/ER, Supertrend, Fibonacci, OBV, CMF) dışında yeni bir gösterge tasarlamak. Aşırı uydurmayı önlemek için veri ikiye bölündü:
+
+- **Tasarım dönemi** (adaylar yalnızca burada ayarlandı ve seçildi): hisselerde 2022-06 → 2024-12 (31 varlık, günlük), kriptoda 2023-03 → 2025-06 (10 coin, 8 saat).
+- **Sınav dönemi** (tasarımda hiç görülmedi): hisselerde 2024-12 → 2026-12, kriptoda 2025-06 → 2026-12.
+- Seçim ölçütü önceden belirlendi: iki piyasada ortanca Sharpe oranının ortalaması. Yalnızca alım; komisyon hissede %0,2, kriptoda %0,11.
+
+Tasarlanan dört özgün yapı taşı (toplam 230+ varyant):
+
+1. **Trend Güven Skoru (TGS):** log fiyatın son N mumdaki regresyon eğiminin t-istatistiği (eğim ÷ gürültü).
+2. **Oynaklık Asimetrisi (OA):** yukarı yönlü yarı-sapma ÷ aşağı yönlü yarı-sapma.
+3. **Uyarlanır Geri Çekilme İzi (UGİ):** varlığın kendi geçmiş geri çekilme dağılımına göre ayarlanan iz süren stop.
+4. **Aşağı Yön Panik Ölçeri (APÖ):** kısa vadeli aşağı oynaklığın, varlığın kendi 1 yıllık dağılımındaki yüzdeliği.
+
+Bunlar tek başına, birleşik (TGS×OA, TGS+UGİ) ve uzlaşı oylaması olarak denendi.
+
+Tasarım dönemi birincisi **TGS+UGİ** oldu: 20 günlük TGS > 6 olunca alır, zirveden "120 günlük geri çekilmelerin %80 yüzdeliği × 1,5" kadar düşünce satar.
+
+| Gösterge | Hisse tasarım CAGR / Sharpe | Hisse **sınav** CAGR / Sharpe / DD | Kripto tasarım CAGR / Sharpe | Kripto **sınav** CAGR / Sharpe / DD |
+|---|---|---|---|---|
+| Al ve tut | +%61,0 / 1,72 | **+%8,3 / 0,37** / −%34 | +%57,7 / 0,89 | −%41,3 / −0,60 / −%73 |
+| Fiyat > SMA50 | +%34,3 / 1,39 | −%0,1 / −0,12 / −%32 | +%38,0 / 0,78 | **+%8,7 / 0,40** / −%42 |
+| Supertrend(10,3) | +%33,1 / 1,21 | +%0,4 / 0,05 / −%29 | +%55,2 / 1,20 | +%0,4 / 0,34 / −%47 |
+| **TGS+UGİ (yeni, seçilen)** | +%41,0 / 1,68 | +%2,7 / 0,23 / −%31 | +%51,0 / 0,95 | −%25,7 / 0,00 / −%66 |
+| OA(20) > 1,1 (yeni) | +%35,6 / 1,53 | +%1,1 / 0,15 / −%29 | +%48,0 / 0,97 | −%0,6 / 0,34 / −%47 |
+| Uzlaşı 3/4 (yeni) | +%42,8 / 1,51 | +%2,7 / 0,28 / −%32 | +%43,3 / 0,97 | −%11,4 / 0,02 / −%56 |
+| APÖ panik çıkışı (yeni) | +%48,0 / 1,46 | +%1,6 / 0,20 / −%37 | +%31,9 / 0,77 | −%29,1 / −0,16 / −%68 |
+
+**Sonuç: yeni göstergeler sınavı geçemedi.**
+
+- **Tasarım döneminde:** seçilen TGS+UGİ, hisselerde SMA50 ve Supertrend'i açık farkla geçti (Sharpe 1,68 / 1,39 / 1,21).
+- **Hisse sınavında:** hiçbir gösterge (eski ya da yeni) al-tutu geçemedi. Yeni göstergeler eski filtrelerden biraz daha iyi kaldı.
+- **Kripto sınavında:** TGS+UGİ'nin geniş izi düşen piyasada geç çıktı, en iyisi yine basit SMA50 oldu.
+- **Uzun yükselişte:** pozisyonda uzun kalan, seyrek işlem yapan yapılar (TGS+UGİ, APÖ) iyi çalıştı. Rejim değişince bu avantaj kayboldu.
+- **Karar:** Sınavda tutarlı üstünlük göstermediği için sayfaya tek başına bir sinyal olarak eklenmedi.
+- **Not:** İlk turda sınav sonuçları bir kez görüldü. İkinci tur (APÖ, uzlaşı) yalnızca tasarım dönemine bakılarak seçildi.
+
+### 15.1 Yeni göstergeler öğrenen botta uzman olarak
+
+TGS (20 gün, >6 al, <0 sat), OA (20 gün, >1,1 al, <1 sat) ve TGS+UGİ, sayfadaki öğrenen botun uzman havuzuna eklendi (`SET=newx`; göstergeler `indnew.mjs`).
+
+| Profil | Sayfa (mevcut) | + TGS | + OA | + TGS+UGİ | + üçü birden |
+|---|---|---|---|---|---|
+| Kripto 8 sa (10 coin × 3 yıl × 2) | **+%16,4** | +%15,2 (iyi 8, kötü 27) | +%15,9 (15 / 19) | +%14,9 (15 / 41) | +%15,0 (14 / 41) |
+| Günlük (25 hisse × 3 yıl × 4) | +%15,4 | +%14,8 (iyi 114/300) | +%14,6 (116/300) | **+%15,9** (159/300) | +%15,2 (153/300) |
+
+- **Kriptoda:** Üçü de sonucu biraz kötüleştirdi.
+- **Hisselerde:** TGS+UGİ +0,5 puanlık bir fark verdi ve denemelerin %53'ünde daha iyi çıktı. Bu fark gürültü düzeyinde; üstelik test yıllarının bir kısmı tasarım dönemiyle örtüşüyor.
+- **Karar:** Sayfadaki bot değiştirilmedi.
+
+## 16. Yeni gösterge, 2. tasarım: OÇT2 (`ind2.mjs`)
+
+**Kapsam:** Yalnızca BIMAS, ASELSAN, BTC, ETH ve XRP. Mümkün olan en uzun günlük geçmiş kullanıldı: Yahoo'dan BIMAS 2005'ten, ASELSAN 2001'den (bölünme ve temettü düzeltmeli); Binance'ten BTC ve ETH 2017'den, XRP 2018'den (indirme: `fetchy.mjs`, `fetchk.mjs`).
+
+| | Tasarım | Doğrulama | Sınav |
+|---|---|---|---|
+| Hisse | 2006–2015 | 2016–2020 | **2021 → 2026-12** |
+| Kripto | 2018-03 → 2021 | 2022 → 2023-06 (ayı piyasası) | **2023-07 → 2026-12** |
+
+- **Rakipler:** 28 gösterge ayarı: SMA 20/50/100/200, üç MA kesişimi, MACD (iki türü), RSI (iki türü), Bollinger (iki türü), üç Supertrend, üç KAMA, üç Donchian, Ichimoku, ADX/DMI, Parabolic SAR, 6/12 aylık momentum.
+- **Değerlendirme:** Komisyon hissede %0,2, kriptoda %0,1. Açığa satış ve kaldıraç yok. Nakit faiz getirmiyor.
+
+### Tasarım
+**OÇT (Oynaklığa göre ayarlı Çok ufuklu Trend):**
+- Her ufuk h için log getiri ÷ (σ·√h) hesaplanır, ±2'de kırpılır ve ufukların ortalaması alınır.
+- Sonuç, trendi varlığın kendi gürültüsüne bölen bir skor.
+
+**OÇT2 iki katmanlıdır:**
+- **Rejim:** Uzun ufuklar (örn. 80/160/320 gün) rejimi belirler.
+- **Zamanlama:** Kısa ufuklar (5/10/20 gün) zamanlamayı belirler.
+- **Dört durumun payı:**
+  - uzun ↑ kısa ↑ → 1
+  - uzun ↑ kısa ↓ (geri çekilme) → x
+  - uzun ↓ kısa ↑ (ayı rallisi) → y
+  - ikisi de ↓ → 0
+- **Risk payı:** min(1, σ_ref/σ). σ_ref, varlığın son 2 yıldaki ortanca oynaklığı; böylece mutlak eşik gerekmez.
+- **İşlem bandı:** %25.
+
+### Seçim
+1. **İlk deneme başarısız:** Tek katmanlı OÇT'nin tasarım birincisi, doğrulamada 10. ve 23. sıraya düştü (aşırı uydurma).
+2. **Ölçüt değişti:** Bunun üzerine OÇT2'ye ve "sağlamlık" ölçütüne geçildi. Sağlamlık = tasarımın iki yarısındaki Sharpe değerlerinin küçüğü.
+3. **Topluluk kuruldu:** Tek ayar yerine, en sağlam 50 ayarın pozisyon ortalaması alındı.
+4. **Kural önceden sabitlendi:** Bu kural sınavdan önce, iki piyasa için de aynı biçimde sabitlendi.
+5. **Sınav tek kez açıldı.**
+
+### Sınav sonucu (hiç görülmemiş dönem, varlık ortalaması)
+| | Yıllık getiri | Sharpe | En büyük düşüş | 29 gösterge arasında sıra (getiri / Sharpe / düşüş) |
+|---|---|---|---|---|
+| **Hisse: OÇT2** | +%57,0 | **1,39** | −%33,5 | 3 / 2 / 4 |
+| Hisse: al ve tut | **+%69,2** | **1,45** | −%38,5 | 1 / 1 / — |
+| Hisse: en iyi rakip gösterge (12 ay momentum) | +%59,4 | 1,32 | −%38,5 | |
+| **Kripto: OÇT2** | +%10,5 | 0,50 | **−%36,1** | 17 / 15 / 3 |
+| Kripto: en iyi rakip (SMA50) | **+%32,9** | **0,92** | −%41,1 | |
+| Kripto: al ve tut | +%6,1 | 0,40 | −%72,4 | |
+
+### Değerlendirme
+- **Hisseler (BIMAS, ASELSAN):**
+  - OÇT2, Sharpe'ta 28 rakip göstergenin hepsini geçti; yalnızca al-tut önünde.
+  - Getiride 12 aylık momentumun 2,4 puan gerisinde kaldı, düşüşü ise daha az.
+  - Üç dönemin üçünde de ilk 5'te: tutarlı.
+- **Kripto:**
+  - Tasarım döneminde açık ara birinciydi (Sharpe 1,32, düşüş −%31).
+  - Ayı piyasasında (doğrulama) en az düşen gösterge oldu.
+  - Sınavda getiride orta sıralarda kaldı. Oynaklık payı, güçlü yükselişlerde pozisyonu küçülttü.
+  - Basit SMA50, üç ayrı çalışmada (bölüm 15, 16 ve önceki testler) kriptoda en istikrarlı rakip.
+- **Sonuç:**
+  - "Tüm göstergelerden iyi" hedefine hisselerde risk düzeltilmiş getiride ulaşıldı.
+  - Kriptoda yalnızca düşüş kontrolünde ulaşıldı.
+  - Sınav görüldüğü için bu veriyle daha fazla ayar yapılmadı. Yeni bir iyileştirme, ancak yeni bir sınav dönemiyle (ileriye dönük) değerlendirilebilir.
+
+## 17. Varlığa özel sinyaller: BIMAS_Signal, ASELS_Signal, BTC_Signal, ETH_Signal, XRP_Signal (`signals.mjs`)
+
+**Hedef:** Her varlık için kendi içinde en yüksek kazancı veren sinyal.
+
+**Aile (3.528 ayar):** OÇT2'nin uzun ve kısa trend skorları (uzun ufuk "yok" da olabilir) ile geri çekilme payı x ve ralli payı y. Bunlara iki yeni seçenek eklendi:
+- **Dip alma:** Yükseliş rejiminde kısa skor < −d ise tam pozisyon.
+- **Risk payı:** Oynaklık ayarı açık ya da kapalı.
+
+Aile al-tutu da içerir: uzun ufuk yok ve x = 1.
+
+**Dürüst ölçüm: ileriye yürüyen test.**
+- Her yılın başında, yalnızca o güne kadarki veride en yüksek kazancı (log büyüme) veren 5 ayar seçilir.
+- Seçilen ayarların pozisyon ortalaması, o yıl hiç görülmemiş veride uygulanır.
+- Aynı yöntem 28 klasik gösterge ayarına da uygulandı ("klasik seçim").
+- Test aralıkları: hisselerde 2011 → bugün (16 yıl), BTC ve ETH'de 2020 → bugün, XRP'de 2021 → bugün.
+
+| Sinyal | Yıllık (ileriye yürüyen) | En büyük düşüş | Klasik seçim (aynı yöntem) | Al ve tut | Geriye bakarak en iyi klasik* |
+|---|---|---|---|---|---|
+| BIMAS_Signal | +%31,4 | −%33,5 | +%22,0 | **+%31,8** / −%33,5 | Momentum 12 ay +%23,1 |
+| ASELS_Signal | +%43,2 | −%46,0 | +%36,4 | **+%50,9** / −%63,2 | SMA20/100 +%47,1 |
+| BTC_Signal | **+%34,1** | −%54,7 | +%28,1 | +%30,0 / −%76,6 | SMA50 +%57,7 |
+| ETH_Signal | +%36,9 | −%71,9 | +%35,9 | **+%41,1** / −%79,3 | SMA10/50 +%69,2 |
+| XRP_Signal | +%16,6 | −%63,1 | +%15,0 | **+%21,6** / −%83,2 | Bollinger kırılım +%43,0 |
+
+\* Sonradan bakınca en iyi çıkan klasik gösterge; o gün bilinemezdi, karşılaştırma için.
+
+**Bugünkü ayarlar** (tüm geçmişle en kazançlı 5 ayarın ortalaması):
+- **BIMAS_Signal:** Hep yatırımda. 20 yıllık veride hiçbir zamanlama al-tutu geçemedi; seçim her yıl al-tutu buldu.
+- **ASELS_Signal:**
+  - Uzun trend (40–160 gün) ya da kısa trend (5–20 gün) yukarıysa yatırımda.
+  - İkisi birden aşağı dönünce nakit.
+- **BTC_Signal:**
+  - Kısa trend (10–40 gün) yukarıysa yatırımda.
+  - Uzun trend (80–320 gün) yukarıyken sert geri çekilmede (kısa skor < −0,7) dipten alır.
+  - Diğer durumlarda nakit.
+- **ETH_Signal:** BTC ile aynı yapı, dip eşiği −0,4.
+- **XRP_Signal:**
+  - Kısa trend (5–20 gün) yukarıysa yatırımda.
+  - Uzun trend (120–250 gün) yukarıyken kısa skor < −0,4 olunca dipten alır.
+
+**Sonuç:**
+- **Aynı yöntemle karşılaştırma:** Önceden bilinemeyecek bir yöntemle (ileriye yürüyen) karşılaştırıldığında sinyaller beş varlığın beşinde klasik göstergelerden daha çok kazandırdı. Fark: BIMAS +9,4, ASELS +6,8, BTC +6,0, ETH +1,0, XRP +1,6 puan/yıl.
+- **Al-tut karşısında:** Yalnızca BTC_Signal getiride al-tutu geçti; düşüşü de −%77'den −%55'e indirdi. Diğerleri al-tuttan biraz az kazandırdı ama düşüşleri daha sığ.
+- **Geriye bakarak çıkan rakamlar:** "Geriye bakarak en iyi" sütunundaki yüksek rakamlar (örn. ETH için SMA10/50 +%69), bir göstergeyi sonradan seçmenin ne kadar yanıltıcı olabileceğini gösteriyor.
+
+### 17.1 Sinyaller hangi göstergelerle birlikte kullanılmalı? (`combos.mjs`)
+
+**Deney:** Her sinyalin ileriye yürüyen pozisyonları, 27–29 ortakla üç biçimde birleştirildi:
+- **VE:** Ortak da "al" demeli; s·r.
+- **VEYA:** Biri "al" derse yeter; max.
+- **YARI:** 0,5·s + 0,5·r.
+
+**Ortaklar:** 28 klasik gösterge ve piyasa geneli göstergeler. Hisselerde BIST100 > SMA50/200; ETH ve XRP'de BTC > SMA50 ve BTC_Signal.
+
+**Ölçüm iki biçimde yapıldı:**
+1. **Sonradan bakış:** Kaç ortak iyileştirdi?
+2. **Dürüst seçim:** Her yıl başında yalnızca geçmişe bakarak "tek" ya da en iyi birleşim seçildi.
+
+| Sinyal | Tek başına (yıllık / Sharpe / düşüş) | En anlamlı ortak | Ortakla | Dürüst seçim | Öneri |
+|---|---|---|---|---|---|
+| BIMAS_Signal | +%31,4 / 1,05 / −%33,5 | yok (VE'de 29 ortağın hiçbiri getiriyi artırmadı) | — | +%27,7 (kötü) | **Tek** |
+| ASELS_Signal | +%43,2 / 1,21 / −%46,0 | VEYA SMA20/100 (sonradan +%48,6) | — | +%43,7, düşüş −%57 (kötü) | **Tek** |
+| BTC_Signal | +%34,1 / 0,95 / −%54,7 | VE SMA50 (sonradan +%45,8) | — | +%30,9 (kötü) | **Tek** |
+| ETH_Signal | +%36,9 / 0,85 / −%71,9 | **BTC > SMA50** | YARI: +%63,5 / 1,21 / −%60,6 · VE: +%54,7 / 1,18 / −%46,1 | +%39,0 (2022'den itibaren BTC > SMA50'yi seçti) | **BTC trendiyle** |
+| XRP_Signal | +%16,6 / 0,55 / −%63,1 | **BTC > SMA50** | YARI: +%37,3 / 0,82 / −%58,2 · VE: +%27,0 / 0,76 / −%56,4 | +%21,3 (2023'ten itibaren BTC > SMA50'yi seçti) | **BTC trendiyle** |
+
+**Değerlendirme:**
+- **Altcoinler (ETH, XRP):** Ortak eklemek sistematik olarak işe yarıyor. ETH'de YARI birleşimi 29 ortağın 24'üyle getiriyi ve Sharpe'ı artırdı, 28'iyle düşüşü azalttı.
+- **En iyi ortak:** Üç birleştirme biçiminin üçünde de BTC'nin trendi (BTC > SMA50) birinci çıktı. Bu, sonradan bulunmuş bir rastlantı değil; önceden kurulabilecek bir hipotez (BTC piyasanın öncüsü). Bölüm 12'deki dominans bulgusuyla da tutarlı.
+- **Diğer sinyaller (BIMAS, ASELS, BTC):** Sonradan bakınca iyi görünen ortaklar var, ama yıl yıl geçmişe bakarak seçildiğinde sonuç tek başına kullanmaktan kötü. Ek bir gösterge bu sinyallere gürültü katıyor.
